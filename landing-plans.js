@@ -13,14 +13,14 @@
    card.querySelector('[data-plan-period]').textContent=annual?'/ano':'/mês';
    const annualValue=currency(plan.annual),monthlyEquivalent=currency(plan.annual/12),savings=currency(12*plan.monthly-plan.annual);
    card.querySelector('[data-plan-alternative]').textContent=(annual?`Total anual: ${annualValue} (equivale a ${monthlyEquivalent}/mês).`:`Ou ${annualValue}/ano (equivale a ${monthlyEquivalent}/mês).`)+` Economia de ${savings} em relação a 12 mensalidades.`;
-   const button=card.querySelector('[data-plan-contact]');button.textContent='Cadastre-se';
+   const button=card.querySelector('[data-plan-contact]');button.textContent='Teste grátis por 30 dias';
    button.setAttribute('aria-label',`Cadastre-se no Meu Gado — conheça o plano ${plan.name}`);
    button.onclick=()=>window.openAuth('register');
   }
-  document.getElementById('pricingAnnouncement').textContent=`Valores ${period==='annual'?'anuais':'mensais'} por fazenda. Cadastre-se e informe sua fazenda para escolher o plano.`;
+  document.getElementById('pricingAnnouncement').textContent=`Valores ${period==='annual'?'anuais':'mensais'} por fazenda. Novas fazendas recebem 30 dias grátis do plano Completo, sem cartão.`;
  }
  section.querySelectorAll('[data-pricing-period]').forEach(button=>button.addEventListener('click',()=>selectPeriod(button.dataset.pricingPeriod)));
  selectPeriod('monthly');
 })();
 
-fetch(window.MG_SB_URL+'/functions/v1/billing/availability',{cache:'no-store'}).then(r=>r.json()).then(c=>{const note=document.querySelector('.pricing-contact-note');if(note)note.textContent=c.enabled?'Crie sua conta e cadastre sua fazenda. Depois, escolha o plano e finalize no Mercado Pago. Pague com Pix, sem renovação automática, ou cartão de crédito, com renovação automática que pode ser cancelada na sua conta.':'Crie sua conta e cadastre sua fazenda. A contratação automática está em preparação; o pagamento online será disponibilizado após sua ativação.';}).catch(()=>{});
+fetch(window.MG_SB_URL+'/functions/v1/billing/availability',{cache:'no-store'}).then(r=>r.json()).then(c=>{const note=document.querySelector('.pricing-contact-note');if(note)note.textContent=c.enabled?'Crie sua conta e cadastre sua fazenda para começar 30 dias grátis do Completo, sem aprovação e sem cartão. Depois do teste, escolha um plano e finalize no Mercado Pago. Pague com Pix, sem renovação automática, ou cartão de crédito, com renovação automática que pode ser cancelada na sua conta.':'Crie sua conta e cadastre sua fazenda para começar 30 dias grátis do Completo, sem aprovação e sem cartão. Não há cobrança automática pelo teste.';}).catch(()=>{});

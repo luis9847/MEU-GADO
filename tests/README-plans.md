@@ -12,7 +12,7 @@ Acesso comercial por fazenda, administrado manualmente em `/admin` → Planos.
 
 ## Transição
 
-A migração preserva as fazendas existentes com acesso Completo anterior (`legacy`). O administrador deve configurar cada uma. Essa situação de transição não pode ser concedida pela interface ou RPC. Fazendas novas começam aguardando liberação.
+A migração preserva as fazendas existentes com acesso Completo anterior (`legacy`). O administrador deve configurar cada uma. Essa situação de transição não pode ser concedida pela interface ou RPC. Fazendas novas começam automaticamente com 30 dias grátis do plano Completo, contados da criação da fazenda no servidor, sem cartão e sem aprovação do admin. A migração não altera fazendas existentes, inclusive pagas, suspensas e testes anteriores. Ao vencer, o teste impede novos registros; dados ficam preservados para contratação. O teste não gera contrato ou cobrança.
 
 ## Proteção
 
