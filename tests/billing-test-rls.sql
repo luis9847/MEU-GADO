@@ -13,7 +13,7 @@ begin
  if (r->>'created')::boolean or r->'row'->>'notify_hash'<>repeat('a',64) then raise exception 'Reservation duplicated';end if;
  if not public.billing_test_claim(testid) or public.billing_test_claim(testid) then raise exception 'Refresh lock failed';end if;
  r:=public.billing_test_reserve(gen_random_uuid(),actor,'complete','annual','22222','11111',repeat('a',64));
- if (r->'row'->>'amount')::int<>1440 then raise exception 'Bad annual reservation';end if;
+ if (r->'row'->>'amount')::int<>1380 then raise exception 'Bad annual reservation';end if;
  begin
  perform public.billing_test_reserve(gen_random_uuid(),actor,'fake','monthly','22222','11111',repeat('a',64));
  raise exception 'Invalid plan allowed';

@@ -3,7 +3,7 @@
 Acesso comercial por fazenda, administrado manualmente em `/admin` → Planos.
 
 - Essencial: R$90/mês, R$900/ano, até 150 animais ativos.
-- Completo: R$130/mês, R$1440/ano; também pode ser escolhido por fazendas menores.
+- Completo: R$130/mês, R$1380/ano; também pode ser escolhido por fazendas menores.
 - Teste gratuito: plano selecionado, com validade opcional. Não gera cobrança nem conversão automática.
 - Situações: aguardando liberação, assinatura liberada, teste gratuito, suspenso.
 - Validade: até o fim do dia escolhido no fuso do navegador administrativo; armazenada como instante UTC.

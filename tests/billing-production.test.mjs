@@ -47,7 +47,7 @@ function fixture(opts={}){
  const create=extra=>request('create',{request_id:id,plan:'essential',billing_period:'monthly',accepted_terms:true,...extra});
  return {handler,request,create,calls,applied,get row(){return row;},get callback(){return callback;}};
 }
-test('production catalogue and recurrence enforce all agreed values',()=>{assert.deepEqual(planChoice('essential','annual'),{amount:900,months:12});assert.deepEqual(planChoice('complete','annual'),{amount:1440,months:12});assert.deepEqual(planChoice('essential','monthly'),{amount:90,months:1});assert.deepEqual(planChoice('complete','monthly'),{amount:130,months:1});assert.throws(()=>planChoice('__proto__','monthly'));});
+test('production catalogue and recurrence enforce all agreed values',()=>{assert.deepEqual(planChoice('essential','annual'),{amount:900,months:12});assert.deepEqual(planChoice('complete','annual'),{amount:1380,months:12});assert.deepEqual(planChoice('essential','monthly'),{amount:90,months:1});assert.deepEqual(planChoice('complete','monthly'),{amount:130,months:1});assert.throws(()=>planChoice('__proto__','monthly'));});
 test('real seller gate fails closed on missing metadata, test accounts and foreign accounts',()=>{assert.equal(liveSeller({id:12345,site_id:'MLB',tags:['normal'],email:'real@example.com'}),true);for(const u of [{id:12345,site_id:'MLB'},{id:12345,site_id:'MLB',tags:['test_user']},{id:12345,site_id:'MLA',tags:[]}])assert.equal(liveSeller(u),false);});
 test('missing production token and disabled setting cannot create a checkout',async()=>{for(const o of [{noToken:true},{enabled:false},{testSeller:true}]){const f=fixture(o);assert.notEqual((await f.create()).status,201);assert.equal(f.calls.filter(x=>new URL(x.url).pathname==='/preapproval').length,0);}});
 test('authentication, owner isolation and explicit consent precede external checkout creation',async()=>{const f=fixture();assert.equal((await f.request('create',{},null)).status,401);assert.equal((await f.create({farm_id:1000})).status,403);assert.equal((await f.create({accepted_terms:false})).status,400);assert.equal(f.calls.filter(x=>new URL(x.url).pathname==='/preapproval').length,0);});
@@ -82,4 +82,13 @@ test('admin-only pilot grant is temporary and does not create a charge',async()=
  const r=await f.request('admin-pilot',{farm_id:999},'admin');assert.equal(r.status,200);assert.equal(r.data.farm_id,999);assert.ok(Date.parse(r.data.expires_at)>Date.now());
  assert.equal((await f.request('admin-pilot',{farm_id:null},'admin')).data.farm_id,null);
  assert.equal(f.calls.some(x=>new URL(x.url).pathname==='/preapproval'),false);
+});
+
+test('annual catalogue changes preserve historical contract validation',()=>{
+ for(const amount of [1380,1440]){
+  const c={id,provider_id:provider,seller_id:'11111',payer_id:'22222',plan:'complete',billing_period:'annual',amount};
+  const s={id:provider,status:'authorized',collector_id:'11111',payer_id:'22222',external_reference:'mg-live:'+id,auto_recurring:{frequency:12,frequency_type:'months',transaction_amount:amount,currency_id:'BRL'}};
+  assert.equal(validateContract(s,c),s);
+  assert.throws(()=>validateContract({...s,auto_recurring:{...s.auto_recurring,transaction_amount:1}},c));
+ }
 });

@@ -88,7 +88,7 @@ declare id uuid:=current_setting('test.bill.contract')::uuid;id2 uuid:=current_s
  perform public.billing_claim(id,lease);r:=public.billing_apply(id,lease,'cancelled','22222','[]');
  if (select status from public.farm_subscriptions where farm_id=current_setting('test.bill.farm')::bigint)<>'trial' or r->>'review_reason'<>'manual_override' then raise exception 'Old billing overwrote free trial';end if;
  r:=public.billing_reserve(id2,current_setting('test.bill.other')::uuid,current_setting('test.bill.farm2')::bigint,'complete','annual','11111',repeat('a',64));
- if (r->'contract'->>'amount')::int<>1440 then raise exception 'Wrong annual price';end if;
+ if (r->'contract'->>'amount')::int<>1380 then raise exception 'Wrong annual price';end if;
 end $$;
 reset role;
 -- An admin free grant after checkout creation wins over a late payment.
@@ -101,7 +101,7 @@ set local role service_role;
 do $$
 #variable_conflict use_variable
 declare id uuid:=current_setting('test.bill.contract2')::uuid;lease uuid:=gen_random_uuid();r jsonb;begin
- perform public.billing_claim(id,lease);r:=public.billing_apply(id,lease,'authorized','33333',jsonb_build_array(jsonb_build_object('id','bill-year','status','approved','approved_at',now(),'modified_at',now(),'amount',1440,'refunded_amount',0)));
+ perform public.billing_claim(id,lease);r:=public.billing_apply(id,lease,'authorized','33333',jsonb_build_array(jsonb_build_object('id','bill-year','status','approved','approved_at',now(),'modified_at',now(),'amount',1380,'refunded_amount',0)));
  if r->>'review_reason'<>'access_changed' or (select status from public.farm_subscriptions where farm_id=current_setting('test.bill.farm2')::bigint)<>'trial' then raise exception 'Late payment overwrote admin decision';end if;
  if (r->>'paid_until')::timestamptz is distinct from (((now() at time zone 'America/Sao_Paulo')+interval '12 months') at time zone 'America/Sao_Paulo') then raise exception 'Wrong annual period';end if;
 end $$;

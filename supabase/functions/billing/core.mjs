@@ -1,5 +1,5 @@
 /* Production billing. A verified live seller and an explicit admin switch are required. */
-export const PRICES={essential:{monthly:90,annual:900},complete:{monthly:130,annual:1440}};
+export const PRICES={essential:{monthly:90,annual:900},complete:{monthly:130,annual:1380}};
 export class SafeError extends Error{constructor(message,status=400){super(message);this.status=status;}}
 export function planChoice(plan,period){if(!Object.hasOwn(PRICES,plan)||!Object.hasOwn(PRICES[plan],period))throw new SafeError('Plano ou período inválido.');return {amount:PRICES[plan][period],months:period==='annual'?12:1};}
 export function validId(value){if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value||''))throw new SafeError('Identificador inválido.');return value;}
@@ -9,6 +9,8 @@ const PILOT_AMOUNT=5;
 function contractChoice(c){
  const normal=planChoice(c.plan,c.billing_period);
  if(c.is_pilot===true){if(c.plan!=='complete'||c.billing_period!=='monthly')throw new SafeError('Contratação piloto inválida.',502);return {amount:PILOT_AMOUNT,months:1};}
+ // Preserve the price stored in trusted historical annual contracts.
+ if(c.plan==='complete'&&c.billing_period==='annual'&&Number(c.amount)===1440)return {amount:1440,months:12};
  return normal;
 }
 export function validateContract(s,c){const p=contractChoice(c),r=s?.auto_recurring;

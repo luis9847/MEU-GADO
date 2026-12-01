@@ -1,7 +1,7 @@
 /* Commercial access rules. Authoritative admission is enforced by Postgres. */
 (function(root){
  'use strict';
- const plans={essential:{name:'Essencial',monthly:90,annual:900,limit:150},complete:{name:'Completo',monthly:130,annual:1440,limit:null}};
+ const plans={essential:{name:'Essencial',monthly:90,annual:900,limit:150},complete:{name:'Completo',monthly:130,annual:1380,limit:null}};
  const views={financeiroFazenda:'expenses',vendas:'expenses',gastos:'expenses',planejamento:'planning',desempenho:'performance',relatorios:'reports',saleSimulator:'performance'};
  const GRACE_MS=48*60*60*1000;
  function accessDeadline(s){return s?.expires_at?Date.parse(s.expires_at)+(s.status==='active'?GRACE_MS:0):null;}

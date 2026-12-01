@@ -1455,7 +1455,7 @@ html.mg-mobile-device body:has(#singleWeightModal.show) .mg-mobile-tabs{
 </style>
 <link rel="stylesheet" href="/plans.css?v=2">
 <link rel="stylesheet" href="/farm-operations.css?v=4">
-<script src="/plans-core.js?v=4"></script>
+<script src="/plans-core.js?v=5"></script>
 <script src="/plans-app.js?v=4"></script>
 <link rel="stylesheet" href="/billing.css?v=3">
 <link rel="stylesheet" href="/animal-breeding.css?v=1">
@@ -1902,6 +1902,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 
 <section id="animais" class="view">
   <div class="page-title"><div><h2>Animais</h2><p>Cadastro e acompanhamento individual do rebanho</p></div></div>
+  <button class="wide-primary" style="margin-bottom:12px" onclick="openNewAnimal()">＋ Novo animal</button>
   <div class="animal-toolbar">
     <div class="animal-search"><span>⌕</span><input id="animalSearch" placeholder="Pesquisar nome, número ou registro..." oninput="filterAnimalScreen()"></div>
     <div class="animal-filters">
@@ -1919,7 +1920,6 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
   </div>
   <div id="animalListArea"></div>
   <div id="animalEmpty" class="big-empty" style="display:none"><div>♙</div><span>Nenhum animal encontrado.</span><button onclick="openNewAnimal()">Cadastrar o primeiro</button></div>
-  <button class="wide-primary" onclick="openNewAnimal()">＋ Novo animal</button>
 
   <div id="exitedPanel" class="exited-panel" style="display:none">
     <div class="panel-title"><div><b>Animais baixados</b><small>Vendidos ou mortos</small></div><button class="text-link" onclick="toggleExitedAnimals()">Ocultar</button></div>

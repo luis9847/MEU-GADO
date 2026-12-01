@@ -33,12 +33,25 @@ begin
  update public.billing_contracts set review_reason=null where id=c;
  c:=current_setting('test.bill.contract2')::uuid;
  r:=public.billing_reserve_pix(c,actor,f,'complete','annual','11111',repeat('b',64),false);
+ if (r->'contract'->>'amount')::int<>1380 then raise exception 'Wrong annual Pix price';end if;
  update public.billing_contracts set status='cancelled' where id=c;
- l:=gen_random_uuid();perform public.billing_claim(c,l);r:=public.billing_apply(c,l,'authorized','22222',jsonb_build_array(jsonb_build_object('id','pix-sql-late','status','approved','approved_at',now(),'modified_at',now(),'amount',1440,'refunded_amount',0)));
+ l:=gen_random_uuid();perform public.billing_claim(c,l);r:=public.billing_apply(c,l,'authorized','22222',jsonb_build_array(jsonb_build_object('id','pix-sql-late','status','approved','approved_at',now(),'modified_at',now(),'amount',1380,'refunded_amount',0)));
  if r->>'review_reason'<>'payment_after_cancellation' or r->>'activated_at' is not null then raise exception 'Late cancelled Pix activated access';end if;
+end $$;
+-- Card annual reservation and repeated confirmation at the new price.
+do $$declare c uuid:=gen_random_uuid();r jsonb;l uuid;until1 timestamptz;payload jsonb;begin
+ r:=public.billing_reserve(c,current_setting('test.bill.other')::uuid,current_setting('test.bill.farm2')::bigint,'complete','annual','11111',repeat('c',64));
+ if (r->'contract'->>'amount')::int<>1380 then raise exception 'Wrong annual card price';end if;
+ payload:=jsonb_build_array(jsonb_build_object('id','annual-1380-fixture','status','approved','approved_at',now(),'modified_at',now(),'amount',1380,'refunded_amount',0));
+ l:=gen_random_uuid();perform public.billing_claim(c,l);r:=public.billing_apply(c,l,'authorized','22222',payload);
+ until1:=(r->>'paid_until')::timestamptz;
+ if until1 is distinct from (((now() at time zone 'America/Sao_Paulo')+interval '12 months') at time zone 'America/Sao_Paulo') then raise exception 'Wrong annual paid period';end if;
+ l:=gen_random_uuid();perform public.billing_claim(c,l);r:=public.billing_apply(c,l,'authorized','22222',payload);
+ if (r->>'paid_until')::timestamptz<>until1 or (select count(*) from public.billing_payments where contract_id=c)<>1 then raise exception 'Duplicate annual confirmation changed entitlement';end if;
 end $$;
 reset role;
 do $$ begin
  if exists(select 1 from billing_original o join public.farm_subscriptions s using(farm_id) where o.value<>to_jsonb(s)) then raise exception 'Real customer access changed';end if;
 end $$;
+select 'PASS: Pix and card annual 1380, duplicate confirmations, refunds, monthly prices and customer preservation' result;
 rollback;

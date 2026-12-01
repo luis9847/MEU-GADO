@@ -1,5 +1,5 @@
 // Test billing only. There is deliberately no path to farm_subscriptions here.
-export const PRICES = Object.freeze({essential:{monthly:90,annual:900},complete:{monthly:130,annual:1440}});
+export const PRICES = Object.freeze({essential:{monthly:90,annual:900},complete:{monthly:130,annual:1380}});
 export class SafeError extends Error { constructor(message,status=400){super(message);this.status=status;} }
 export function selection(plan,period){
  if(!Object.hasOwn(PRICES,plan)||!Object.hasOwn(PRICES[plan],period))throw new SafeError('Plano ou período inválido.');
@@ -27,6 +27,7 @@ export function checkoutUrl(value,id){
 }
 export function validateSubscription(s,row){
  const p=selection(row.plan,row.billing_period),r=s?.auto_recurring;
+ if(row.plan==='complete'&&row.billing_period==='annual'&&Number(row.amount)===1440)p.amount=1440;
  if(String(s.id)!==row.provider_id||String(s.collector_id)!==row.seller_id||String(s.payer_id)!==row.buyer_id||s.external_reference!=='mg-test:'+row.id||r?.currency_id!=='BRL'||Number(r.transaction_amount)!==p.amount||r.frequency_type!=='months'||Number(r.frequency)!==p.frequency)throw new SafeError('A assinatura retornada não corresponde a este teste.',502);
  return s;
 }

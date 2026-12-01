@@ -1,7 +1,7 @@
 // Altere a versão a cada publicação do painel. Assim, quem instalou o Meu
 // Gado recebe a interface e os scripts novos em vez de permanecer em cache
 // com uma versão anterior.
-const MG_CACHE='meu-gado-oficial-modo-campo-v47-teste-gratis-30-dias';
+const MG_CACHE='meu-gado-oficial-modo-campo-v48-preco-anual-cadastro';
 const MG_SHELL=[
   '/animal-birth-checklist.js?v=1',
   '/animal-birth-checklist.css?v=1',
@@ -12,7 +12,7 @@ const MG_SHELL=[
   '/animal-breeding.js?v=2',
   '/animal-breeding-ui.js?v=2',
   '/animal-breeding.css?v=1',
-  '/plans-core.js?v=4',
+  '/plans-core.js?v=5',
   '/farm-operations.js?v=6',
   '/farm-operations.css?v=4',
   '/postpartum.js?v=1',

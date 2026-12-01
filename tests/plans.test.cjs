@@ -19,7 +19,7 @@ test('Essential accepts animal 150, rejects 151; Complete can also be chosen bel
  assert.match(C.admission({...complete,status:'suspended'},1,now),/preservados/);
 });
 test('commercial prices match proposal and all paid views are mapped',()=>{
- assert.deepEqual([C.plans.essential.monthly,C.plans.essential.annual,C.plans.complete.monthly,C.plans.complete.annual],[90,900,130,1440]);
+ assert.deepEqual([C.plans.essential.monthly,C.plans.essential.annual,C.plans.complete.monthly,C.plans.complete.annual],[90,900,130,1380]);
  for(const name of ['gastos','planejamento','desempenho','relatorios','saleSimulator'])assert.ok(C.views[name]);
  assert.equal(C.feature(null,'planning'),false);
 });
