@@ -1,0 +1,31 @@
+/* Keep the lot form and its action inside the visible viewport. */
+#lotModal{z-index:1500}
+#lotModal>.modalbox{
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  max-height:90vh;max-height:90dvh;
+}
+#lotModal>.modalbox>.head{flex-shrink:0}
+#lotModal .lot-modal-fields{
+  min-height:0;overflow-y:auto;overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;padding-bottom:12px;
+}
+#lotModal .lot-modal-footer{
+  flex-shrink:0;padding-top:12px;border-top:1px solid var(--line);background:#fff;
+}
+#lotModal .lot-modal-footer button{width:100%}
+html.mg-mobile-device #lotModal{
+  top:var(--mg-lot-viewport-top,0px)!important;bottom:auto!important;
+  height:var(--mg-lot-viewport-height,100dvh)!important;
+  padding:8px!important;align-items:flex-end!important;
+}
+html.mg-mobile-device #lotModal>.modalbox{
+  width:100%!important;max-width:700px!important;
+  max-height:calc(var(--mg-lot-viewport-height,100dvh) - 16px)!important;
+  padding:15px 12px max(12px,env(safe-area-inset-bottom))!important;
+  border-radius:18px!important;
+}
+html.mg-mobile-device body.mg-lot-modal-open .mg-mobile-tabs,
+html.mg-mobile-device body.mg-lot-modal-open .mg-mobile-quick,
+html.mg-mobile-device body.mg-lot-modal-open .mg-connection-bar{
+  visibility:hidden;pointer-events:none;
+}

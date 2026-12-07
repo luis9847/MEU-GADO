@@ -1,8 +1,10 @@
 // Altere a versão a cada publicação do painel. Assim, quem instalou o Meu
 // Gado recebe a interface e os scripts novos em vez de permanecer em cache
 // com uma versão anterior.
-const MG_CACHE='meu-gado-oficial-modo-campo-v48-preco-anual-cadastro';
+const MG_CACHE='meu-gado-oficial-modo-campo-v49-lote-modal-mobile';
 const MG_SHELL=[
+  '/lot-modal.css?v=1',
+  '/lot-modal.js?v=1',
   '/animal-birth-checklist.js?v=1',
   '/animal-birth-checklist.css?v=1',
   '/app.html',

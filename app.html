@@ -3049,10 +3049,12 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 
 <div class="modal" id="lotModal"><div class="modalbox">
   <div class="head"><h3 id="lotModalTitle">Novo lote</h3><button class="btn secondary" onclick="closeModal('lotModal')">Fechar</button></div>
-  <div class="form">
+  <div class="form lot-modal-fields">
     <label>Nome do lote<input id="lotName" placeholder="Ex.: Confinamento 01"></label>
     <label>Status<select id="lotActive"><option value="1">Ativo</option><option value="0">Inativo</option></select></label>
     <label class="full">Observações<textarea id="lotNotes"></textarea></label>
+  </div>
+  <div class="lot-modal-footer">
     <button id="lotSaveBtn" class="btn primary full" onclick="saveLot()">Salvar lote</button>
   </div>
 </div></div>
@@ -8265,6 +8267,8 @@ run();document.addEventListener('DOMContentLoaded',run);
   }
 })();
 </script>
+<link rel="stylesheet" href="/lot-modal.css?v=1">
+<script src="/lot-modal.js?v=1"></script>
 <script src="/billing-client.js?v=9"></script>
 <script src="/farm-operations.js?v=6"></script>
 <script src="/postpartum.js?v=1"></script>
