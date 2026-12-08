@@ -1,0 +1,31 @@
+/* Keep the expense form and its action inside the visible viewport. */
+#expenseModal{z-index:1500}
+#expenseModal>.modalbox{
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  max-height:90vh;max-height:90dvh;
+}
+#expenseModal>.modalbox>.modal-head-clean{flex-shrink:0}
+#expenseModal .expense-modal-fields{
+  min-height:0;overflow-y:auto;overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;padding-bottom:12px;
+}
+#expenseModal .expense-modal-footer{
+  flex-shrink:0;padding-top:12px;border-top:1px solid var(--line);background:#fff;
+}
+#expenseModal .expense-modal-footer button{width:100%}
+html.mg-mobile-device #expenseModal{
+  top:var(--mg-expense-viewport-top,0px)!important;bottom:auto!important;
+  height:var(--mg-expense-viewport-height,100dvh)!important;
+  padding:8px!important;align-items:flex-end!important;
+}
+html.mg-mobile-device #expenseModal>.modalbox{
+  width:100%!important;max-width:540px!important;
+  max-height:calc(var(--mg-expense-viewport-height,100dvh) - 16px)!important;
+  padding:15px 12px max(12px,env(safe-area-inset-bottom))!important;
+  border-radius:18px!important;
+}
+html.mg-mobile-device body.mg-expense-modal-open .mg-mobile-tabs,
+html.mg-mobile-device body.mg-expense-modal-open .mg-mobile-quick,
+html.mg-mobile-device body.mg-expense-modal-open .mg-connection-bar{
+  visibility:hidden;pointer-events:none;
+}

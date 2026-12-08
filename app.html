@@ -2931,7 +2931,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 
 <div class="modal" id="expenseModal"><div class="modalbox expense-modern-modal">
   <div class="modal-head-clean"><div><h3 id="expenseModalTitle">Novo gasto</h3><p>Informe os dados do gasto operacional</p></div><button onclick="closeModal('expenseModal')">×</button></div>
-  <div class="expense-form-modern">
+  <div class="expense-form-modern expense-modal-fields">
     <label>Categoria *<select id="ecat">
       <option>Ração</option>
       <option>Vacina/Medicamento</option>
@@ -2946,6 +2946,8 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <label>Lote <small>opcional</small><select id="eexpenseLot" aria-describedby="eexpenseLotHelp"><option value="">Sem lote</option></select><small id="eexpenseLotHelp">Escolha o lote para incluir o gasto no resultado dele. Para despesas gerais da fazenda, deixe em Sem lote.</small></label>
     <label>Descrição *<input id="edescription" placeholder="Ex: 20 sacas de ração"></label>
     <label>Observação <small>opcional</small><textarea id="enotes"></textarea></label>
+  </div>
+  <div class="expense-modal-footer">
     <button id="expenseSaveBtn" class="wide-primary" onclick="saveExpense()">Salvar gasto</button>
   </div>
 </div></div>
@@ -8269,6 +8271,8 @@ run();document.addEventListener('DOMContentLoaded',run);
   }
 })();
 </script>
+<link rel="stylesheet" href="/expense-modal.css?v=1">
+<script src="/expense-modal.js?v=1"></script>
 <link rel="stylesheet" href="/lot-modal.css?v=1">
 <script src="/lot-modal.js?v=1"></script>
 <script src="/billing-client.js?v=9"></script>
