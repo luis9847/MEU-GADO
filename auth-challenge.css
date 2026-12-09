@@ -1,0 +1,11 @@
+.mg-auth-challenge-status{font-size:12px;line-height:1.5;text-align:center;color:#50665d;margin:8px 0}
+.mg-auth-challenge-status[hidden]{display:none}
+.mg-auth-challenge-status button{display:block;min-height:44px;padding:8px 12px;margin:6px auto;border:1px solid #bad2c4;border-radius:8px;background:#f4faf6;color:#0d6037;cursor:pointer;font:inherit;font-weight:700}
+.mg-auth-challenge-status button[hidden]{display:none}
+.mg-test-login-forgot{display:block;width:100%;min-height:44px;border:1px solid #c4d9ce;border-radius:10px;background:#f1f8f4;color:#0d6037;font:inherit;font-weight:750;cursor:pointer;margin:10px 0}
+.mg-test-login-remember{display:flex;align-items:center;gap:8px;font-size:13px;color:#445e52;margin:10px 0;min-height:36px}
+.mg-test-login-remember input{width:18px;height:18px;accent-color:#148547}
+.forgot{font-size:13px!important;min-height:44px;padding:6px!important}
+.captcha-wrap,.mg-test-login-captcha{min-height:0}
+.mg-test-login-gate{align-items:flex-start}
+.mg-test-login-card{margin:auto 0;flex-shrink:0}

@@ -222,6 +222,8 @@ body.modal-open{overflow:hidden}
 .support-sep{margin:0 4px;color:#b2bbb7}
 @media(max-width:650px){.login-support-v19{margin:0;line-height:1.9;padding:18px 14px}.support-sep{display:none}.login-support-v19 a,.login-support-v19 strong{display:block}}
 </style>
+  <link rel="stylesheet" href="/auth-challenge.css?v=1">
+  <script src="/auth-challenge.js?v=1"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
 <style id="mg-interactive-cursors">
 /* Cursor consistente para controles de ação em todas as telas. */
@@ -476,35 +478,26 @@ const mgSb=supabase.createClient(window.MG_SB_URL,window.MG_SB_KEY,{auth:{storag
 
 const MG_TURNSTILE_SITE_KEY='0x4AAAAAAEz18CzViJsl3lHd';
 const mgCaptcha={login:null,register:null,forgot:null};
-const mgCaptchaWidget={login:null,register:null,forgot:null};
-
-function mgTurnstileReady(){
-  return typeof window.turnstile!=='undefined';
+const mgCaptchaController={login:null,register:null,forgot:null};
+function mgCaptchaIsActive(kind){
+ const ids={login:'loginForm',register:'registerForm',forgot:'forgotForm'};
+ return !!document.querySelector('.login-wrap.open')&&!!document.getElementById(ids[kind])?.classList.contains('active');
 }
 function mgRenderCaptcha(kind){
-  if(!mgTurnstileReady()){ setTimeout(()=>mgRenderCaptcha(kind),180); return; }
-  const ids={login:'turnstileLogin',register:'turnstileRegister',forgot:'turnstileForgot'};
-  const target=document.getElementById(ids[kind]);
-  if(!target || mgCaptchaWidget[kind]!==null) return;
-  mgCaptchaWidget[kind]=window.turnstile.render(target,{
-    sitekey:MG_TURNSTILE_SITE_KEY,
-    theme:'light',
-    callback:(token)=>{mgCaptcha[kind]=token;},
-    'expired-callback':()=>{mgCaptcha[kind]=null;},
-    'error-callback':()=>{mgCaptcha[kind]=null;}
-  });
+ if(!mgCaptchaIsActive(kind))return;
+ const ids={login:'turnstileLogin',register:'turnstileRegister',forgot:'turnstileForgot'};
+ const target=document.getElementById(ids[kind]);if(!target)return;
+ if(!mgCaptchaController[kind])mgCaptchaController[kind]=MGAuthChallenge.create({
+  target,sitekey:MG_TURNSTILE_SITE_KEY,isActive:()=>mgCaptchaIsActive(kind),onToken:value=>{mgCaptcha[kind]=value;}
+ });
+ mgCaptchaController[kind].ensure();
 }
 function mgRequireCaptcha(kind){
-  const token=mgCaptcha[kind];
-  if(!token) throw new Error('Conclua a verificação de segurança antes de continuar.');
-  return token;
+ const token=mgCaptcha[kind];
+ if(!token){mgRenderCaptcha(kind);throw new Error('Aguarde a verificação de segurança. Se ela não concluir, use Tentar verificação novamente.');}
+ return token;
 }
-function mgResetCaptcha(kind){
-  mgCaptcha[kind]=null;
-  if(mgTurnstileReady() && mgCaptchaWidget[kind]!==null){
-    try{window.turnstile.reset(mgCaptchaWidget[kind]);}catch(_e){}
-  }
-}
+function mgResetCaptcha(kind){mgCaptcha[kind]=null;mgCaptchaController[kind]?.reset();}
 
 async function mgGetMembership(){
   const r=await mgSb.from('farm_members')
@@ -675,6 +668,12 @@ async function init(){
     const hashParams=new URLSearchParams(location.hash.replace(/^#/,''));
     const searchParams=new URLSearchParams(location.search);
     const recoveryHint=hashParams.get('type')==='recovery'||searchParams.get('recovery')==='1';
+    if(searchParams.get('auth')==='forgot'&&!recoveryHint){
+      openAuth('login');
+      try{const email=sessionStorage.getItem('mg-recovery-email');sessionStorage.removeItem('mg-recovery-email');if(email)document.getElementById('loginEmail').value=email;}catch(_e){}
+      forgotPassword();return;
+    }
+
 
     const {data:{session}}=await mgSb.auth.getSession();
 

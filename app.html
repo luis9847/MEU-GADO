@@ -1057,26 +1057,27 @@ const MG_TEST_TURNSTILE_SITE_KEY=MG_USING_PREVIEW_TURNSTILE
   :'0x4AAAAAAEz18CzViJsl3lHd';
 let mgTestLoginPromise=null;
 let mgTestLoginResolve=null;
-let mgTestTurnstileWidget=null;
 let mgTestCaptchaToken=null;
-
+let mgTestCaptchaController=null;
 function mgTestRenderCaptcha(){
-  const target=document.getElementById('mgTestTurnstile');
-  if(!target)return;
-  if(typeof window.turnstile==='undefined'){setTimeout(mgTestRenderCaptcha,180);return;}
-  if(mgTestTurnstileWidget!==null)return;
-  mgTestTurnstileWidget=window.turnstile.render(target,{
-    sitekey:MG_TEST_TURNSTILE_SITE_KEY,
-    theme:'light',
-    callback:(token)=>{mgTestCaptchaToken=token;},
-    'expired-callback':()=>{mgTestCaptchaToken=null;},
-    'error-callback':()=>{mgTestCaptchaToken=null;}
-  });
+ const target=document.getElementById('mgTestTurnstile');
+ if(!target||!document.getElementById('mgTestLoginGate')?.classList.contains('show'))return;
+ if(!mgTestCaptchaController)mgTestCaptchaController=MGAuthChallenge.create({
+  target,sitekey:MG_TEST_TURNSTILE_SITE_KEY,
+  isActive:()=>document.getElementById('mgTestLoginGate')?.classList.contains('show'),
+  onToken:value=>{mgTestCaptchaToken=value;}
+ });
+ mgTestCaptchaController.ensure();
+}
+function mgTestForgotPassword(){
+ try{sessionStorage.setItem('mg-recovery-email',document.getElementById('mgTestLoginEmail')?.value.trim()||'');}catch(_e){}
+ location.href='/?auth=forgot';
 }
 
 function mgEnsureTestSession(){
   if(mgTestLoginPromise)return mgTestLoginPromise;
   document.getElementById('mgTestLoginGate')?.classList.add('show');
+  const remember=document.getElementById('mgTestLoginRemember');if(remember)remember.checked=mgAuthStorageMode()!=='session';
   setTimeout(mgTestRenderCaptcha,100);
   mgTestLoginPromise=new Promise(resolve=>{mgTestLoginResolve=resolve;});
   return mgTestLoginPromise;
@@ -1089,7 +1090,8 @@ async function mgTestDoLogin(){
   const btn=document.getElementById('mgTestLoginBtn');
   if(err)err.textContent='';
   if(!email||!password){if(err)err.textContent='Informe seu e-mail e sua senha.';return;}
-  if(!mgTestCaptchaToken){if(err)err.textContent='Conclua a verificação de segurança.';return;}
+  if(!mgTestCaptchaToken){mgTestRenderCaptcha();if(err)err.textContent='Aguarde a verificação de segurança. Se ela não concluir, use Tentar verificação novamente.';return;}
+  sessionStorage.setItem('mg-auth-storage-mode',document.getElementById('mgTestLoginRemember')?.checked?'persistent':'session');
   try{
     btn.disabled=true;btn.textContent='Entrando...';
     const r=await mgSb.auth.signInWithPassword({
@@ -1107,9 +1109,7 @@ async function mgTestDoLogin(){
     mgTestLoginPromise=Promise.resolve(session);
   }catch(e){
     if(err)err.textContent=e?.message||'Não foi possível entrar.';
-    try{
-      if(window.turnstile&&mgTestTurnstileWidget!==null)window.turnstile.reset(mgTestTurnstileWidget);
-    }catch(_e){}
+    mgTestCaptchaController?.reset();
     mgTestCaptchaToken=null;
   }finally{
     if(btn){btn.disabled=false;btn.textContent='Entrar no Meu Gado';}
@@ -1119,6 +1119,8 @@ document.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&document.getElementById('mgTestLoginGate')?.classList.contains('show'))mgTestDoLogin();
 });
 </script>
+<link rel="stylesheet" href="/auth-challenge.css?v=1">
+<script src="/auth-challenge.js?v=1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
 
 
@@ -1600,6 +1602,8 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <label class="mg-test-login-field">Senha
       <input id="mgTestLoginPassword" type="password" autocomplete="current-password" placeholder="Sua senha">
     </label>
+    <button class="mg-test-login-forgot" type="button" onclick="mgTestForgotPassword()">Esqueci minha senha</button>
+    <label class="mg-test-login-remember"><input id="mgTestLoginRemember" type="checkbox" checked> Manter minha conta conectada neste aparelho</label>
     <div id="mgTestTurnstile" class="mg-test-login-captcha"></div>
     <div id="mgTestLoginError" class="mg-test-login-error"></div>
     <button id="mgTestLoginBtn" class="mg-test-login-btn" type="button" onclick="mgTestDoLogin()">Entrar no Meu Gado</button>
