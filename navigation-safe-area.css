@@ -1,0 +1,33 @@
+/* Keep the scrollable drawer outside system bars, including after scrolling.
+   Zero insets preserve the normal browser layout. */
+:root{
+  --mg-nav-safe-top:env(safe-area-inset-top,0px);
+  --mg-nav-safe-bottom:env(safe-area-inset-bottom,0px);
+  --mg-nav-safe-left:env(safe-area-inset-left,0px);
+}
+@media(max-width:760px){
+  html body .side{
+    top:var(--mg-nav-safe-top)!important;
+    bottom:var(--mg-nav-safe-bottom)!important;
+    height:calc(100vh - var(--mg-nav-safe-top) - var(--mg-nav-safe-bottom))!important;
+    height:calc(100dvh - var(--mg-nav-safe-top) - var(--mg-nav-safe-bottom))!important;
+    padding-left:calc(13px + var(--mg-nav-safe-left))!important;
+    overscroll-behavior-y:contain;
+  }
+  html body .mobile-nav-backdrop{
+    top:var(--mg-nav-safe-top)!important;
+    bottom:var(--mg-nav-safe-bottom)!important;
+  }
+}
+html.mg-mobile-device body .side{
+  top:var(--mg-nav-safe-top)!important;
+  bottom:var(--mg-nav-safe-bottom)!important;
+  height:calc(100vh - var(--mg-nav-safe-top) - var(--mg-nav-safe-bottom))!important;
+  height:calc(100dvh - var(--mg-nav-safe-top) - var(--mg-nav-safe-bottom))!important;
+  padding-left:calc(10px + var(--mg-nav-safe-left))!important;
+  overscroll-behavior-y:contain;
+}
+html.mg-mobile-device body .mobile-nav-backdrop{
+  top:var(--mg-nav-safe-top)!important;
+  bottom:var(--mg-nav-safe-bottom)!important;
+}
