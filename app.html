@@ -2826,7 +2826,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 
 <div class="modal" id="animalModal"><div class="modalbox animal-form-modal">
   <div class="modal-head-clean"><div><h3 id="animalModalTitle">Novo animal</h3><p id="animalModalSubtitle">Cadastre os dados principais do animal</p></div><button onclick="closeModal('animalModal')">×</button></div>
-  <div class="animal-form-modern">
+  <div class="animal-form-modern animal-modal-fields">
     <div class="animal-top-grid">
       <label class="photo-picker">
         <input id="aphoto" type="file" accept="image/jpeg,image/png,image/webp" onchange="previewAnimalPhoto(this)">
@@ -2929,6 +2929,8 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 
     <div class="form-section-title">OBSERVAÇÕES</div>
     <label><textarea id="anotes" placeholder="Marcas, temperamento, particularidades..."></textarea></label>
+  </div>
+  <div class="animal-modal-footer">
     <button id="animalSaveBtn" class="wide-primary" onclick="saveAnimal()">Cadastrar animal</button>
   </div>
 </div></div>
@@ -8276,6 +8278,8 @@ run();document.addEventListener('DOMContentLoaded',run);
 })();
 </script>
 <link rel="stylesheet" href="/navigation-safe-area.css?v=1">
+<link rel="stylesheet" href="/animal-modal.css?v=1">
+<script src="/animal-modal.js?v=1"></script>
 <link rel="stylesheet" href="/expense-modal.css?v=1">
 <script src="/expense-modal.js?v=1"></script>
 <link rel="stylesheet" href="/lot-modal.css?v=1">
