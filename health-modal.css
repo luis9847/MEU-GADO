@@ -1,0 +1,32 @@
+:root{--mg-health-safe-top:env(safe-area-inset-top,0px);--mg-health-safe-bottom:env(safe-area-inset-bottom,0px)}
+/* Keep the health form and its action inside the visible viewport. */
+#healthModal{z-index:1500}
+#healthModal>.modalbox{
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  max-height:90vh;max-height:90dvh;
+}
+#healthModal>.modalbox>.head{flex-shrink:0}
+#healthModal .health-modal-fields{
+  min-height:0;overflow-y:auto;overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;padding-bottom:12px;
+}
+#healthModal .health-modal-footer{
+  flex-shrink:0;padding-top:12px;border-top:1px solid var(--line);background:#fff;
+}
+#healthModal .health-modal-footer button{width:100%}
+html.mg-mobile-device #healthModal{
+  top:var(--mg-health-viewport-top,0px)!important;bottom:auto!important;
+  height:var(--mg-health-viewport-height,100dvh)!important;
+  padding:max(8px,var(--mg-health-safe-top)) 8px max(8px,var(--mg-health-safe-bottom))!important;align-items:flex-end!important;
+}
+html.mg-mobile-device #healthModal>.modalbox{
+  width:100%!important;max-width:540px!important;
+  max-height:calc(var(--mg-health-viewport-height,100dvh) - max(8px,var(--mg-health-safe-top)) - max(8px,var(--mg-health-safe-bottom)))!important;
+  padding:15px 12px max(12px,var(--mg-health-safe-bottom))!important;
+  border-radius:18px!important;
+}
+html.mg-mobile-device body.mg-health-modal-open .mg-mobile-tabs,
+html.mg-mobile-device body.mg-health-modal-open .mg-mobile-quick,
+html.mg-mobile-device body.mg-health-modal-open .mg-connection-bar{
+  visibility:hidden;pointer-events:none;
+}

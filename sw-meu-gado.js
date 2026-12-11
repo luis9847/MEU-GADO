@@ -1,8 +1,10 @@
 // Altere a versão a cada publicação do painel. Assim, quem instalou o Meu
 // Gado recebe a interface e os scripts novos em vez de permanecer em cache
 // com uma versão anterior.
-const MG_CACHE='meu-gado-oficial-modo-campo-v54-cadastro-animal';
+const MG_CACHE='meu-gado-oficial-modo-campo-v55-registro-saude';
 const MG_SHELL=[
+  '/health-modal.css?v=1',
+  '/health-modal.js?v=1',
   '/animal-modal.css?v=1',
   '/animal-modal.js?v=1',
   '/navigation-safe-area.css?v=1',

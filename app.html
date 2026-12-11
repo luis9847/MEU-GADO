@@ -2958,7 +2958,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
   </div>
 </div></div>
 
-<div class="modal" id="healthModal"><div class="modalbox"><div class="head"><h3 id="healthModalTitle">Registrar saúde</h3><button class="btn secondary" onclick="closeModal('healthModal')">Fechar</button></div><div class="form"><label>Tipo<select id="htype" onchange="updateHealthProductLibrary()"><option>Vacina</option><option>Medicamento</option><option>Vermífugo</option><option>Tratamento</option></select></label>
+<div class="modal" id="healthModal"><div class="modalbox"><div class="head"><h3 id="healthModalTitle">Registrar saúde</h3><button class="btn secondary" onclick="closeModal('healthModal')">Fechar</button></div><div class="form health-modal-fields"><label>Tipo<select id="htype" onchange="updateHealthProductLibrary()"><option>Vacina</option><option>Medicamento</option><option>Vermífugo</option><option>Tratamento</option></select></label>
 <label>Produto
   <select id="hproductPreset" onchange="selectHealthProductPreset()">
     <option value="">Selecione o produto</option>
@@ -2966,7 +2966,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
   <input id="hproduct" placeholder="Digite o produto" style="display:none">
   <div id="healthProductInfo" class="health-product-info" style="display:none"></div>
   <small id="healthProductHelp" class="sub" style="display:block;margin-top:6px"></small>
-</label><label>Data<input id="hdate" type="date"></label><label>Próxima dose<input id="hnext" type="date"></label><label>Animal<select id="hanimal"><option value="">Lote/Geral</option></select></label><label>Lote<input id="hlot"></label><label class="full">Observações<textarea id="hnotes"></textarea></label><button id="healthSaveBtn" class="btn primary full" onclick="saveHealth()">Salvar evento</button></div></div></div>
+</label><label>Data<input id="hdate" type="date"></label><label>Próxima dose<input id="hnext" type="date"></label><label>Animal<select id="hanimal"><option value="">Lote/Geral</option></select></label><label>Lote<input id="hlot"></label><label class="full">Observações<textarea id="hnotes"></textarea></label></div><div class="health-modal-footer"><button id="healthSaveBtn" class="btn primary full" onclick="saveHealth()">Salvar evento</button></div></div></div>
 <div class="modal" id="healthApplicationModal"><div class="modalbox"><div class="head"><div><h3>Registrar aplicação</h3><div class="sub" id="healthApplicationSummary">Concluir pendência sanitária</div></div><button class="btn secondary" onclick="closeModal('healthApplicationModal')">Fechar</button></div><div class="form"><input id="healthApplicationSourceId" type="hidden"><label>Data da aplicação<input id="healthApplicationDate" type="date"></label><label>Próxima dose (opcional)<input id="healthApplicationNext" type="date"></label><label class="full">Observações<textarea id="healthApplicationNotes" placeholder="Ex.: dose aplicada sem intercorrências"></textarea></label><button id="healthApplicationSaveBtn" class="btn primary full" onclick="saveHealthApplication()">Confirmar aplicação</button></div></div></div>
 
 <div class="modal" id="reproModal">
@@ -8278,6 +8278,8 @@ run();document.addEventListener('DOMContentLoaded',run);
 })();
 </script>
 <link rel="stylesheet" href="/navigation-safe-area.css?v=1">
+<link rel="stylesheet" href="/health-modal.css?v=1">
+<script src="/health-modal.js?v=1"></script>
 <link rel="stylesheet" href="/animal-modal.css?v=1">
 <script src="/animal-modal.js?v=1"></script>
 <link rel="stylesheet" href="/expense-modal.css?v=1">
