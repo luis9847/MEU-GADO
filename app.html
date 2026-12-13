@@ -1115,11 +1115,10 @@ async function mgTestDoLogin(){
     if(btn){btn.disabled=false;btn.textContent='Entrar no Meu Gado';}
   }
 }
-document.addEventListener('keydown',function(e){
-  if(e.key==='Enter'&&document.getElementById('mgTestLoginGate')?.classList.contains('show'))mgTestDoLogin();
-});
+
 </script>
 <link rel="stylesheet" href="/auth-challenge.css?v=1">
+<script src="/login-google.js?v=1" defer></script>
 <script src="/auth-challenge.js?v=1"></script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
 
@@ -1589,7 +1588,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 <div class="modal" id="syncCenterModal"><div class="modalbox"><div class="head"><div><h3>Central de sincronização</h3><div class="sub">Acompanhe os lançamentos feitos no Modo Campo Offline</div></div><button class="btn secondary" onclick="closeModal('syncCenterModal')">Fechar</button></div><div id="syncCenterBody"></div></div></div>
 
 <div id="mgTestLoginGate" class="mg-test-login-gate">
-  <div class="mg-test-login-card">
+  <form class="mg-test-login-card" autocomplete="on" onsubmit="event.preventDefault();mgTestDoLogin()">
     <div class="mg-test-login-brand">
       <img src="/meu-gado-logo.png" alt="Meu Gado">
       <div><b>Meu Gado</b><small>Acesso seguro</small></div>
@@ -1597,18 +1596,19 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <h3>Entre para carregar sua fazenda</h3>
     <p>Se a sessão não estiver disponível neste navegador, faça o login abaixo para carregar os dados da sua fazenda.</p>
     <label class="mg-test-login-field">E-mail
-      <input id="mgTestLoginEmail" type="email" autocomplete="username" inputmode="email" placeholder="seu@email.com">
+      <input name="username" autocapitalize="none" spellcheck="false" id="mgTestLoginEmail" type="email" autocomplete="username" inputmode="email" placeholder="seu@email.com">
     </label>
     <label class="mg-test-login-field">Senha
-      <input id="mgTestLoginPassword" type="password" autocomplete="current-password" placeholder="Sua senha">
+      <input name="password" id="mgTestLoginPassword" type="password" autocomplete="current-password" placeholder="Sua senha">
     </label>
     <button class="mg-test-login-forgot" type="button" onclick="mgTestForgotPassword()">Esqueci minha senha</button>
     <label class="mg-test-login-remember"><input id="mgTestLoginRemember" type="checkbox" checked> Manter minha conta conectada neste aparelho</label>
+    <div id="mgGoogleLogin"><div id="mgGoogleLoginError" role="status"></div></div>
     <div id="mgTestTurnstile" class="mg-test-login-captcha"></div>
     <div id="mgTestLoginError" class="mg-test-login-error"></div>
-    <button id="mgTestLoginBtn" class="mg-test-login-btn" type="button" onclick="mgTestDoLogin()">Entrar no Meu Gado</button>
+    <button id="mgTestLoginBtn" class="mg-test-login-btn" type="submit">Entrar no Meu Gado</button>
     <button class="mg-test-login-home" type="button" onclick="location.href='/'">Voltar à página inicial</button>
-  </div>
+  </form>
 </div>
 <div class="layout">
 <aside class="side">

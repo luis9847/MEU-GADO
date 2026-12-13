@@ -223,7 +223,8 @@ body.modal-open{overflow:hidden}
 @media(max-width:650px){.login-support-v19{margin:0;line-height:1.9;padding:18px 14px}.support-sep{display:none}.login-support-v19 a,.login-support-v19 strong{display:block}}
 </style>
   <link rel="stylesheet" href="/auth-challenge.css?v=1">
-  <script src="/auth-challenge.js?v=1"></script>
+  <script src="/login-google.js?v=1" defer></script>
+<script src="/auth-challenge.js?v=1"></script>
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
 <style id="mg-interactive-cursors">
 /* Cursor consistente para controles de ação em todas as telas. */
@@ -282,23 +283,24 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
           <button class="tab" id="registerTab" onclick="switchTab('register')">Criar minha conta</button>
         </div>
 
-        <div class="form active" id="loginForm">
-          <div class="field"><label>E-mail</label><input id="loginEmail" type="email" autocomplete="username" placeholder="seu@email.com"></div>
-          <div class="field"><div class="field-top"><label>Senha</label><button class="forgot" onclick="forgotPassword()">Esqueci minha senha</button></div><div class="password-wrap"><input id="loginPassword" type="password" autocomplete="current-password" placeholder="Sua senha"><button type="button" class="show-pass" onclick="togglePassword('loginPassword',this)">Mostrar</button></div></div>
-          <label class="remember"><input id="rememberMe" type="checkbox" checked> Lembrar de mim</label>
+        <form class="form active" id="loginForm" autocomplete="on" onsubmit="event.preventDefault();doLogin()">
+          <div class="field"><label>E-mail</label><input name="username" autocapitalize="none" spellcheck="false" inputmode="email" id="loginEmail" type="email" autocomplete="username" placeholder="seu@email.com"></div>
+          <div class="field"><div class="field-top"><label>Senha</label><button class="forgot" type="button" onclick="forgotPassword()">Esqueci minha senha</button></div><div class="password-wrap"><input name="password" id="loginPassword" type="password" autocomplete="current-password" placeholder="Sua senha"><button type="button" class="show-pass" onclick="togglePassword('loginPassword',this)">Mostrar</button></div></div>
+          <label class="remember"><input id="rememberMe" type="checkbox" checked> Manter minha conta conectada neste aparelho</label>
           <div class="captcha-wrap"><div id="turnstileLogin"></div></div>
           <div class="captcha-note">Verificação de segurança contra acessos automatizados.</div>
-          <button class="btn" onclick="doLogin()">🔒 &nbsp; Entrar</button>
+          <button class="btn" type="submit">🔒 &nbsp; Entrar</button>
 
+          <div id="mgGoogleLogin"><div id="mgGoogleLoginError" role="status"></div></div>
           <div class="or">ou</div>
 
           <div class="signup-card">
             <div class="signup-icon">👤</div>
             <h3>Ainda não usa o Meu Gado?</h3>
             <p>Comece agora a transformar os dados da sua fazenda em resultado.</p>
-            <button class="outline" onclick="switchTab('register')">👤+ &nbsp; Criar minha conta</button>
+            <button class="outline" type="button" onclick="switchTab('register')">👤+ &nbsp; Criar minha conta</button>
           </div>
-        </div>
+        </form>
 
         <div class="form" id="registerForm">
           <div class="stepper" aria-label="Etapas do cadastro">
@@ -784,12 +786,6 @@ function togglePassword(id,button){
   button.textContent=show?'Ocultar':'Mostrar';
 }
 function enableEnterSubmit(){
-  ['loginEmail','loginPassword'].forEach(id=>{
-    const el=document.getElementById(id);
-    if(el)el.addEventListener('keydown',e=>{
-      if(e.key==='Enter'){e.preventDefault();doLogin();}
-    });
-  });
   ['regName','regDoc','regEmail','regPhone','regPassword','regPasswordConfirm'].forEach(id=>{
     const el=document.getElementById(id);
     if(el)el.addEventListener('keydown',e=>{

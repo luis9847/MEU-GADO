@@ -1,0 +1,8 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.resolve(__dirname,'..');
+function storage(){const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}}
+function load(file,localStorage,sessionStorage){const s=fs.readFileSync(path.join(root,file),'utf8'),start=s.indexOf("const MG_AUTH_MODE_KEY="),end=s.indexOf('const mgSb=',start),c={localStorage,sessionStorage};vm.createContext(c);vm.runInContext(s.slice(start,end)+';globalThis.adapter=mgAuthStorage',c);return c.adapter;}
+for(const file of ['index.html','app.html']){
+ test(file+': persistent session survives restart, refresh and sign-out clears both stores',()=>{const local=storage(),tab=storage(),a=load(file,local,tab);tab.setItem('mg-auth-storage-mode','persistent');a.setItem('session','token-v1');const restarted=load(file,local,storage());assert.equal(restarted.getItem('session'),'token-v1');restarted.setItem('session','refreshed');assert.equal(load(file,local,storage()).getItem('session'),'refreshed');restarted.removeItem('session');assert.equal(local.getItem('session'),null);assert.equal(tab.getItem('session'),null)});
+ test(file+': session-only choice stays out of durable storage',()=>{const local=storage(),tab=storage();tab.setItem('mg-auth-storage-mode','session');const a=load(file,local,tab);a.setItem('session','temporary');assert.equal(a.getItem('session'),'temporary');assert.equal(local.getItem('session'),null);assert.equal(load(file,local,storage()).getItem('session'),null)});
+}
