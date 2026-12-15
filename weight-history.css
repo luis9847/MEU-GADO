@@ -1,0 +1,13 @@
+/* Constrain the table to its card; only this region scrolls horizontally. */
+#animalProfileModal .ap8-grid{min-width:0;max-width:100%}
+#animalProfileModal .ap8-weight-history{width:100%;max-width:100%;min-width:0;overflow:hidden}
+#animalProfileModal .ap8-weight-scroll{
+  display:block;width:100%;max-width:100%;min-width:0;
+  overflow-x:auto;overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;margin-top:8px;
+}
+#animalProfileModal .ap8-weight-scroll:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+#animalProfileModal .ap8-weight-scroll table{width:100%;min-width:620px;max-width:none;table-layout:auto}
+#animalProfileModal .ap8-weight-scroll th,
+#animalProfileModal .ap8-weight-scroll td{white-space:nowrap}
+#animalProfileModal .ap8-weight-scroll-help{font-size:12px;color:#53675e;margin:8px 0 0}

@@ -7942,11 +7942,11 @@ openAnimalProfile = async function(id){
         ${offspring.length?`<div class="ap8-list" style="margin-top:7px">${offspring.slice(0,6).map(c=>ap8Event('🐮',`${mgAnimalLabel(c)} · ${(c.category||'')}`,(c.breed||''),c.birth_date)).join('')}</div>`:'<div class="ap8-empty">Nenhum descendente vinculado.</div>'}
       </div>
 
-      <div class="ap8-card ap8-wide">
+      <div class="ap8-card ap8-wide ap8-weight-history">
         <h4>Evolução de peso</h4>
         <div class="ap8-section-sub">Histórico de pesagens e desenvolvimento do animal.</div>
         ${weightEvolutionHtml(a)}
-        ${ws.length?`<div style="overflow:auto;margin-top:8px"><table class="ap8-mini-table"><thead><tr><th>Data</th><th>Peso</th><th>Variação</th><th>Observação</th></tr></thead><tbody>${ws.slice(0,10).map((w,idx)=>{
+        ${ws.length?`<p class="ap8-weight-scroll-help" id="ap8WeightScrollHelp">Deslize a tabela para os lados para ver todos os dados.</p><div class="ap8-weight-scroll" role="region" aria-label="Histórico de pesagens" aria-describedby="ap8WeightScrollHelp" tabindex="0"><table class="ap8-mini-table"><thead><tr><th>Data</th><th>Peso</th><th>Variação</th><th>Observação</th></tr></thead><tbody>${ws.slice(0,10).map((w,idx)=>{
           const next=ws[idx+1],diff=next?Number(w.weight)-Number(next.weight):null;
           return `<tr><td>${ap8Date(w.weighing_date)}</td><td><b>${Number(w.weight).toFixed(1)} kg</b></td><td class="${diff!=null&&diff<0?'ap8-status-down':'ap8-status-up'}">${diff!=null?(diff>0?'+':'')+diff.toFixed(1)+' kg':'—'}</td><td>${ap8Esc(w.notes||'')}</td></tr>`
         }).join('')}</tbody></table></div>`:'<div class="ap8-empty">Sem pesagens registradas.</div>'}
@@ -8278,6 +8278,7 @@ run();document.addEventListener('DOMContentLoaded',run);
 })();
 </script>
 <link rel="stylesheet" href="/navigation-safe-area.css?v=1">
+<link rel="stylesheet" href="/weight-history.css?v=1">
 <link rel="stylesheet" href="/health-modal.css?v=1">
 <script src="/health-modal.js?v=1"></script>
 <link rel="stylesheet" href="/animal-modal.css?v=1">
