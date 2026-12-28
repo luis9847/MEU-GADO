@@ -16,6 +16,12 @@
 <meta property="og:url" content="https://www.sistemameugado.com.br/">
 <meta name="mg-build" content="index-v40-apresentacao-completa">
 <style>
+.app-availability{margin:0 0 20px;padding:16px;border:1px solid #d4e7dc;border-radius:14px;background:#f1f8f3;text-align:center}
+.app-availability p{margin:0;color:#173e2b;font-size:14px;line-height:1.5}
+.app-download{display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;min-height:44px;margin:12px 0 8px;padding:10px 18px;border-radius:10px;background:#0f6e37;color:#fff;text-decoration:none;font-size:14px;font-weight:700}
+.app-download:hover{background:#095128}
+.app-download:focus-visible{outline:3px solid #cb9c27;outline-offset:3px}
+.app-availability .app-ios{font-size:12px;color:#53685b}
 :root{
   --green:#148b45;
   --green-2:#0f6e37;
@@ -284,6 +290,11 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
         </div>
 
         <form class="form active" id="loginForm" autocomplete="on" onsubmit="event.preventDefault();doLogin()">
+          <aside class="app-availability" aria-label="Aplicativo Meu Gado">
+            <p><strong>Meu Gado disponível para Android</strong></p>
+            <a class="app-download" href="https://play.google.com/store/apps/details?id=br.com.sistemameugado" target="_blank" rel="noopener noreferrer">Baixar no Google Play <span aria-hidden="true">↗</span></a>
+            <p class="app-ios">Versão para iOS em desenvolvimento.</p>
+          </aside>
           <div class="field"><label>E-mail</label><input name="username" autocapitalize="none" spellcheck="false" inputmode="email" id="loginEmail" type="email" autocomplete="username" placeholder="seu@email.com"></div>
           <div class="field"><div class="field-top"><label>Senha</label><button class="forgot" type="button" onclick="forgotPassword()">Esqueci minha senha</button></div><div class="password-wrap"><input name="password" id="loginPassword" type="password" autocomplete="current-password" placeholder="Sua senha"><button type="button" class="show-pass" onclick="togglePassword('loginPassword',this)">Mostrar</button></div></div>
           <label class="remember"><input id="rememberMe" type="checkbox" checked> Manter minha conta conectada neste aparelho</label>
