@@ -16,7 +16,7 @@
 <meta property="og:url" content="https://www.sistemameugado.com.br/">
 <meta name="mg-build" content="index-v40-apresentacao-completa">
 <style>
-.app-availability{margin:0 0 20px;padding:16px;border:1px solid #d4e7dc;border-radius:14px;background:#f1f8f3;text-align:center}
+.app-availability{margin:36px auto;max-width:720px;width:calc(100% - 36px);padding:28px 20px;border:1px solid #d4e7dc;border-radius:14px;background:#f1f8f3;text-align:center}
 .app-availability p{margin:0;color:#173e2b;font-size:14px;line-height:1.5}
 .app-download{display:inline-flex;align-items:center;justify-content:center;gap:8px;max-width:100%;min-height:44px;margin:12px 0 8px;padding:10px 18px;border-radius:10px;background:#0f6e37;color:#fff;text-decoration:none;font-size:14px;font-weight:700}
 .app-download:hover{background:#095128}
@@ -290,11 +290,6 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
         </div>
 
         <form class="form active" id="loginForm" autocomplete="on" onsubmit="event.preventDefault();doLogin()">
-          <aside class="app-availability" aria-label="Aplicativo Meu Gado">
-            <p><strong>Meu Gado disponível para Android</strong></p>
-            <a class="app-download" href="https://play.google.com/store/apps/details?id=br.com.sistemameugado" target="_blank" rel="noopener noreferrer">Baixar no Google Play <span aria-hidden="true">↗</span></a>
-            <p class="app-ios">Versão para iOS em desenvolvimento.</p>
-          </aside>
           <div class="field"><label>E-mail</label><input name="username" autocapitalize="none" spellcheck="false" inputmode="email" id="loginEmail" type="email" autocomplete="username" placeholder="seu@email.com"></div>
           <div class="field"><div class="field-top"><label>Senha</label><button class="forgot" type="button" onclick="forgotPassword()">Esqueci minha senha</button></div><div class="password-wrap"><input name="password" id="loginPassword" type="password" autocomplete="current-password" placeholder="Sua senha"><button type="button" class="show-pass" onclick="togglePassword('loginPassword',this)">Mostrar</button></div></div>
           <label class="remember"><input id="rememberMe" type="checkbox" checked> Manter minha conta conectada neste aparelho</label>
@@ -444,6 +439,12 @@ button:disabled, input:disabled, select:disabled, textarea:disabled,
     </div>
   </section>
   <section class="final-cta"><span class="section-kicker">Comece agora</span><h2 class="section-title">Leve mais controle para sua propriedade.</h2><p class="section-lead">Conheça os planos e escolha como organizar o rebanho e os manejos da sua fazenda.</p><button class="hero-cta" onclick="document.getElementById('planos').scrollIntoView()">Escolher meu plano →</button></section>
+          <section class="app-availability" aria-label="Aplicativo Meu Gado">
+            <p><strong>Meu Gado disponível para Android</strong></p>
+            <a class="app-download" href="https://play.google.com/store/apps/details?id=br.com.sistemameugado" target="_blank" rel="noopener noreferrer">Baixar no Google Play <span aria-hidden="true">↗</span></a>
+            <p class="app-ios">Versão para iOS em desenvolvimento.</p>
+          </section>
+
   <footer class="site-footer"><div class="footer-grid"><div><div class="footer-brand"><img src="/meu-gado-logo.png" alt="Meu Gado"><div><b>Meu Gado</b><span>Gestão pecuária simples e inteligente.</span></div></div></div><div class="footer-col"><b>Produto</b><a href="#planos">Planos e valores</a><a href="#recursos">Recursos</a><a href="#modulos">Módulos</a><a href="#como-funciona">Como funciona</a></div><div class="footer-col"><b>Acesso</b><a href="#" onclick="openAuth('login');return false">Entrar</a><a href="#" onclick="openAuth('register');return false">Criar conta</a></div><div class="footer-col"><b>Suporte e legal</b><a href="mailto:contatomeugado@outlook.com">contatomeugado@outlook.com</a><a href="#" onclick="openTerms();return false">Termos de Uso</a><a href="#" onclick="openPrivacy();return false">Política de Privacidade</a></div></div><div class="footer-bottom">© 2026 Meu Gado. Todos os direitos reservados.</div></footer>
 </div>
 
