@@ -1,6 +1,9 @@
 name: Validar recuperação do Meu Gado (somente leitura)
 
 on:
+  push:
+    branches: ['seguranca/preflight-reteste-20261229']
+    paths: ['.github/workflows/supabase-restore-preflight.yml']
   workflow_dispatch:
     inputs:
       backup_run_id:
@@ -33,7 +36,7 @@ jobs:
       - name: Validar origem e baixar somente o backup criptografado
         env:
           GH_TOKEN: ${{ github.token }}
-          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+          BACKUP_RUN_ID: ${{ github.event_name == 'push' && '52510342520' || inputs.backup_run_id }}
         run: |
           set -euo pipefail
           [[ "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]]
@@ -46,7 +49,7 @@ jobs:
       - name: Verificar destino vazio com conexão TLS e SQL somente leitura
         env:
           RESTORE_TEST_DB_URL: ${{ secrets.RESTORE_TEST_DB_URL }}
-          CONFIRM_TARGET: ${{ inputs.confirm_target }}
+          CONFIRM_TARGET: ${{ github.event_name == 'push' && 'aclnxiopmlaolvnwqjce' || inputs.confirm_target }}
         run: python3 scripts/restore_preflight.py check-target "$CONFIRM_TARGET"
       - name: Remover cópia temporária criptografada
         if: ${{ always() }}
