@@ -1671,6 +1671,8 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <div class="dash-welcome-date"><b id="dashToday">—</b><span>Resumo atualizado da propriedade</span></div>
   </div>
 
+  <section id="firstSteps" aria-label="Primeiros passos na fazenda" hidden></section>
+
   <div class="dash-focus">
     <div class="dash-today">
       <div class="dash-section-head"><div><b>O que fazer hoje</b><small>Prioridades calculadas pelos registros da fazenda</small></div><button onclick="openNotifications()">Abrir central →</button></div>
@@ -1717,13 +1719,6 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
       <div class="insight-head"><div><b>Gastos por categoria</b><small>Distribuição dos lançamentos do mês</small></div><button class="text-link" onclick="show('gastos')">Detalhes →</button></div>
       <div class="expense-bars" id="dashExpenseBars"><div class="insight-empty">Carregando gastos...</div></div>
     </div>
-  </div>
-
-  <div id="firstSteps" class="onboarding-card" style="display:none">
-    <div><b>Comece por aqui</b><small>Cadastre seus dados para o painel começar a gerar indicadores reais.</small></div>
-    <button onclick="show('lotes')"><i>1</i><span><b>Crie um lote</b><small>Organize seu rebanho.</small></span></button>
-    <button onclick="openNewAnimal()"><i>2</i><span><b>Cadastre um animal</b><small>Informe peso e dados básicos.</small></span></button>
-    <button onclick="show('pesagem')"><i>3</i><span><b>Registre pesagens</b><small>Acompanhe o desenvolvimento.</small></span></button>
   </div>
 
   <div class="dash-row dash-main-row">
@@ -3609,6 +3604,7 @@ async function mgQueueMutation(path,opt){
  return {ok:true,queued:true,offline_id:item.id};
 }
 async function api(path,opt={}){
+ try{
  await mgPlanCheckRequest(path,opt);
  const method=(opt.method||'GET').toUpperCase();
  if(method==='GET'){
@@ -3617,7 +3613,8 @@ async function api(path,opt={}){
   catch(e){if(mgIsNetworkError(e))return mgReadCachedResponse(path);throw e}
  }
  if(!navigator.onLine)return mgQueueMutation(path,opt);
- return apiOnline(path,opt);
+ return await apiOnline(path,opt);
+ }catch(error){window.MGDiagnostics?.record('api',path,(opt.method||'GET').toUpperCase(),error);throw error;}
 }
 
 async function mgPendingForUser(){return (await mgOfflineAll(MG_OFFLINE_QUEUE)).filter(x=>x.userKey===mgOfflineUserKey()).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)))}
@@ -3802,20 +3799,21 @@ function startWelcomeOnboarding(action){
   if(action==='lot'){openLot();return}
   show('inicio');
 }
-function updateWelcomeOnboarding(total){
-  const firstStepsEl=document.getElementById('firstSteps');
-  const welcomeModal=document.getElementById('welcomeOnboardingModal');
-  if(firstStepsEl) firstStepsEl.style.display='none';
-  if(!welcomeModal) return;
-  if(total>0){
-    welcomeModal.classList.remove('show');
-    window.mgWelcomeOnboardingShown=false;
-    return;
-  }
-  if(!window.mgWelcomeOnboardingShown){
-    welcomeModal.classList.add('show');
-    window.mgWelcomeOnboardingShown=true;
-  }
+function updateWelcomeOnboarding(){
+  closeWelcomeOnboarding();window.mgFirstSteps?.refresh();
+}
+function mgFirstStepsScope(){return String(mgUser?.id||'')+':'+String(mgFarm?.id||'');}
+window.mgFirstStepsRead=()=>({
+ userId:mgUser?.id,farmId:mgFarm?.id,role:mgFarmRole,
+ canWrite:mgPlanState?.can_write===true,
+ ready:window.mgFirstStepsLoaded?.scope===mgFirstStepsScope()&&['lots','animals','weights'].every(k=>window.mgFirstStepsLoaded[k]),
+ hasLots:lotsData.length>0,hasAnimals:animalsData.length>0,
+ hasWeights:weightRowsData.some(row=>!row.pending)
+});
+function mgFirstStepsMarkLoaded(kind){
+ const scope=mgFirstStepsScope();
+ if(window.mgFirstStepsLoaded?.scope!==scope)window.mgFirstStepsLoaded={scope};
+ window.mgFirstStepsLoaded[kind]=true;window.mgFirstSteps?.refresh();
 }
 async function load(){
  const me=await api('/api/me');
@@ -3896,6 +3894,7 @@ function renderDashboardExpenses(rows){
 }
 async function loadAnimals(){
   animalsData=await api('/api/animals');
+  mgFirstStepsMarkLoaded('animals');
   renderAnimalScreen();
   const opts=animalsData.map(a=>`<option value="${Number(a.id)}">${mgEsc(mgAnimalLabel(a))} · ${mgEsc(a.category)}${a.lot?' · '+mgEsc(a.lot):''}</option>`).join('');
   if(document.getElementById('eanimal')) eanimal.innerHTML='<option value="">Geral</option>'+opts;
@@ -4267,6 +4266,7 @@ async function loadRecentWeighings(){
   weightRowsData=[...queued,...(serverRows||[])].sort((a,b)=>String(b.weighing_date||'').localeCompare(String(a.weighing_date||''))||Number(b.id||0)-Number(a.id||0));
   const lotSelect=document.getElementById('weightFilterLot');
   if(lotSelect){const current=lotSelect.value;const lots=[...new Set(weightRowsData.map(w=>w.lot||animalMap[Number(w.animal_id)]?.lot||'').filter(Boolean))].sort();lotSelect.innerHTML='<option value="">Todos os lotes</option>'+lots.map(l=>`<option>${mgAlertEscape(l)}</option>`).join('');lotSelect.value=current}
+  mgFirstStepsMarkLoaded('weights');
   weightPage=1;renderWeightRows();
 }
 function renderWeightRows(){
@@ -4751,6 +4751,7 @@ async function loadWeightHistory(){
 }
 async function loadLots(){
   lotsData=await api('/api/lots');
+  mgFirstStepsMarkLoaded('lots');
   lotCards.innerHTML=lotsData.length?lotsData.map(x=>`<div class="card lot-card">
     <button class="lot-open" onclick="openLotProfile(${x.id})">
       <div class="label">${mgEsc(x.name)}</div>
@@ -6508,6 +6509,7 @@ async function logout(){try{localStorage.removeItem('mg_last_view')}catch(e){} a
 refreshNewsBadge();
 restoreLastView();
 load().catch(err=>{
+ window.MGDiagnostics?.record('startup','','',err);
  console.error(err);
  const box=document.createElement('div');
  box.style.cssText='position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:99999;max-width:720px;width:calc(100% - 32px);background:#fff4f4;border:1px solid #e5bcbc;color:#8b2f2f;padding:14px 16px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.14);font:600 12px/1.5 system-ui';
@@ -8290,5 +8292,8 @@ run();document.addEventListener('DOMContentLoaded',run);
 <script src="/billing-client.js?v=9"></script>
 <script src="/farm-operations.js?v=6"></script>
 <script src="/postpartum.js?v=1"></script>
+<link rel="stylesheet" href="/first-steps.css?v=1">
+<script src="/first-steps.js?v=1"></script>
+<script src="/support-diagnostics.js?v=1"></script>
 </body></html>
 
