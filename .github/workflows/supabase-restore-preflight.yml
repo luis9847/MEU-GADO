@@ -1,0 +1,56 @@
+name: Validar recuperação do Meu Gado (somente leitura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: ID da execução de backup oficial (GitHub Actions)
+        required: true
+        type: string
+      confirm_target:
+        description: Digite o Project ID do banco de testes
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: meu-gado-restore-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Executar testes de segurança sem conexão
+        run: python3 -m unittest discover -s tests -p 'test_restore_preflight.py' -v
+      - name: Validar origem e baixar somente o backup criptografado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$BACKUP_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID" | python3 scripts/restore_preflight.py verify-run "$BACKUP_RUN_ID"
+          gh run download "$BACKUP_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "supabase-backup-oficial-$BACKUP_RUN_ID" --dir "$RUNNER_TEMP/mg-encrypted-backup"
+      - name: Validar checksum, descriptografia e conteúdo sem extrair SQL
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: python3 scripts/restore_preflight.py check-backup "$RUNNER_TEMP/mg-encrypted-backup"
+      - name: Verificar destino vazio com conexão TLS e SQL somente leitura
+        env:
+          RESTORE_TEST_DB_URL: ${{ secrets.RESTORE_TEST_DB_URL }}
+          CONFIRM_TARGET: ${{ inputs.confirm_target }}
+        run: python3 scripts/restore_preflight.py check-target "$CONFIRM_TARGET"
+      - name: Remover cópia temporária criptografada
+        if: ${{ always() }}
+        run: rm -rf "$RUNNER_TEMP/mg-encrypted-backup"
+      - name: Registrar resultado
+        run: |
+          echo 'Preflight concluído. Nenhuma restauração ou escrita em banco foi executada.' >> "$GITHUB_STEP_SUMMARY"
