@@ -4,8 +4,11 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
+import json
 
-from scripts.restore_preflight import TEST_REF, PROD_REF, target_parameters, verify_digest, verify_tar, verify_run
+from scripts.restore_preflight import TEST_REF, PROD_REF, target_parameters, verify_digest, verify_tar, verify_run, check_target, connection_failure, TargetError
 
 
 class PreflightTest(unittest.TestCase):
@@ -16,7 +19,8 @@ class PreflightTest(unittest.TestCase):
         p = target_parameters(self.uri(), TEST_REF)
         self.assertEqual(p["PGPASSWORD"], "mock@password")
         self.assertEqual(p["PGSSLMODE"], "verify-full")
-        self.assertIn("read_only=on", p["PGOPTIONS"])
+        self.assertNotIn("PGOPTIONS", p)
+        self.assertEqual(p["PGGSSENCMODE"], "disable")
 
     def test_rejects_bad_targets(self):
         for uri, confirm in [
@@ -31,6 +35,28 @@ class PreflightTest(unittest.TestCase):
         ]:
             with self.subTest(uri=uri, confirm=confirm), self.assertRaises(ValueError):
                 target_parameters(uri,confirm)
+
+    @patch("scripts.restore_preflight.subprocess.run")
+    def test_query_is_in_explicit_read_only_transaction(self, run):
+        info = {"version": 170012, "read_only": "on", "public_tables": 0,
+                "auth_users": 0, "storage_objects": 0, "external_extensions": 0}
+        run.return_value = subprocess.CompletedProcess([], 0, json.dumps(info), "")
+        check_target(target_parameters(self.uri(), TEST_REF))
+        cmd = run.call_args.args[0]
+        self.assertLess(cmd.index("BEGIN READ ONLY;"), next(i for i, x in enumerate(cmd) if x.startswith("SELECT")))
+        self.assertEqual(cmd[-1], "ROLLBACK;")
+        self.assertNotIn("mock@password", " ".join(cmd))
+        info["read_only"] = "off"
+        run.return_value = subprocess.CompletedProcess([], 0, json.dumps(info), "")
+        with self.assertRaises(TargetError):
+            check_target(target_parameters(self.uri(), TEST_REF))
+
+    def test_diagnostics_never_echo_secret(self):
+        error = "password authentication failed for secret-DO-NOT-PRINT"
+        self.assertEqual(connection_failure(error), "Falha de autenticação do segredo de testes.")
+        self.assertNotIn("secret-DO-NOT-PRINT", connection_failure("unclassified secret-DO-NOT-PRINT"))
+        with self.assertRaisesRegex(TargetError, "ausente"):
+            target_parameters("", TEST_REF)
 
     def test_digest_accepts_then_rejects_tampering(self):
         with tempfile.TemporaryDirectory() as tmp:

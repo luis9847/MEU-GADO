@@ -17,9 +17,17 @@ MAX_BYTES = 512 * 1024 * 1024
 MEMBERS = {"roles.sql", "schema.sql", "data.sql"}
 
 
+class TargetError(ValueError):
+    """Only fixed, non-secret messages are allowed in this exception."""
+
+
 def target_parameters(uri, confirmation):
-    if confirmation != TEST_REF or not uri or any(c.isspace() for c in uri):
-        raise ValueError("Confirmação ou conexão inválida.")
+    if confirmation != TEST_REF:
+        raise TargetError("Identificador de confirmação incorreto.")
+    if not uri:
+        raise TargetError("Segredo RESTORE_TEST_DB_URL ausente.")
+    if any(c.isspace() for c in uri):
+        raise TargetError("URI do segredo contém espaços ou quebras de linha.")
     try:
         u = urlsplit(uri)
         opts = parse_qsl(u.query, keep_blank_values=True, strict_parsing=True)
@@ -31,14 +39,13 @@ def target_parameters(uri, confirmation):
                 opts not in ([], [("sslmode", "require")], [("sslmode", "verify-full")])):
             raise ValueError
     except (ValueError, TypeError):
-        raise ValueError("Conexão não corresponde ao Session pooler de testes.") from None
+        raise TargetError("URI não corresponde ao Session pooler autorizado; confira usuário, host, porta e parâmetros.") from None
     # Do not pass a URI or password on the command line. Ignore URI overrides.
     return {"PGHOST": u.hostname, "PGPORT": "5432",
             "PGUSER": u.username, "PGPASSWORD": unquote(u.password),
             "PGDATABASE": "postgres", "PGSSLMODE": "verify-full",
             "PGSSLROOTCERT": "/etc/ssl/certs/ca-certificates.crt",
-            "PGCONNECT_TIMEOUT": "10",
-            "PGOPTIONS": "-c default_transaction_read_only=on -c statement_timeout=15000"}
+            "PGCONNECT_TIMEOUT": "10", "PGGSSENCMODE": "disable", "LC_ALL": "C"}
 
 
 def verify_run(run, run_id, repository):
@@ -102,6 +109,23 @@ def verify_backup(folder):
         verify_tar(decrypted)
 
 
+def connection_failure(stderr):
+    # Never return raw driver output; classify with fixed messages only.
+    error = stderr.lower()
+    for needles, message in [
+        (("certificate verify failed", "certificate verification failed", "root certificate", "does not match host", "certificate has expired", "self-signed certificate"), "Verificação TLS do certificado falhou."),
+        (("password authentication failed", "authentication failed", "wrong password", "invalid password"), "Falha de autenticação do segredo de testes."),
+        (("tenant or user not found", "tenant not found", "user not found"), "Pooler não reconheceu o projeto ou usuário de testes."),
+        (("could not translate host name", "name or service not known", "temporary failure in name resolution"), "Falha DNS do pooler de testes."),
+        (("timeout", "timed out", "connection refused", "network is unreachable"), "Falha de rede ou tempo limite."),
+        (("permission denied", "does not exist", "read-only transaction"), "Consulta de validação rejeitada pelo banco de testes."),
+        (("unsupported startup parameter", "unsupported startup option"), "Pooler rejeitou parâmetro inicial de conexão."),
+    ]:
+        if any(needle in error for needle in needles):
+            return message
+    return "Conexão TLS ou consulta de testes falhou (erro não classificado)."
+
+
 def check_target(params):
     sql = """SELECT json_build_object(
         'version', current_setting('server_version_num')::int,
@@ -112,14 +136,16 @@ def check_target(params):
         'external_extensions', (SELECT count(*) FROM pg_extension WHERE extname IN ('pg_cron','pg_net','http','postgres_fdw','dblink'))
     );"""
     result = subprocess.run(
-        ["psql", "-X", "-w", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql],
+        ["psql", "-X", "-w", "-qAt", "-v", "ON_ERROR_STOP=1",
+         "-c", "BEGIN READ ONLY;", "-c", "SET LOCAL statement_timeout = 15000;",
+         "-c", sql, "-c", "ROLLBACK;"],
         env={"PATH": os.environ["PATH"], **params}, capture_output=True, text=True, timeout=30)
     if result.returncode:
-        raise ValueError("Conexão de teste ou validação TLS/SQL falhou; nenhum dado foi importado.")
+        raise TargetError(connection_failure(result.stderr))
     info = json.loads(result.stdout)
     if (not 170000 <= info["version"] < 180000 or info["read_only"] != "on" or
             any(info[k] != 0 for k in ("public_tables", "auth_users", "storage_objects", "external_extensions"))):
-        raise ValueError("Destino não é PostgreSQL 17 vazio e isolado; operação bloqueada.")
+        raise TargetError("Destino não é PostgreSQL 17 vazio e isolado; operação bloqueada.")
 
 
 def main():
@@ -132,7 +158,9 @@ def main():
         verify_backup(Path(sys.argv[2]))
         print("SHA-256, descriptografia e estrutura do backup validados; SQL não executado.")
     elif sys.argv[1] == "check-target":
-        check_target(target_parameters(os.environ.get("RESTORE_TEST_DB_URL", ""), sys.argv[2]))
+        params = target_parameters(os.environ.get("RESTORE_TEST_DB_URL", ""), sys.argv[2])
+        print("Formato da URI e destino autorizado validados; iniciando conexão TLS.")
+        check_target(params)
         print("Destino de testes vazio, versão 17, conexão TLS e consulta somente leitura validados.")
     else:
         raise ValueError("Operação inválida.")
@@ -141,6 +169,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except TargetError as exc:
+        print("Preflight bloqueado: " + str(exc), file=sys.stderr)
+        sys.exit(1)
     except (ValueError, OSError, tarfile.TarError, subprocess.SubprocessError, KeyError):
         # No exception payload: credentials and SQL dumps must not reach Actions logs.
         print("Preflight bloqueado. Revise origem, segredo, integridade ou isolamento do destino.", file=sys.stderr)
