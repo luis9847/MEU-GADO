@@ -124,14 +124,14 @@ jobs:
           const fs = require('node:fs');
           const vm = require('node:vm');
           const html = fs.readFileSync('app.html', 'utf8');
-          const re = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi;
+          const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
           let match;
           let checked = 0;
           while ((match = re.exec(html))) {
             const attrs = match[1];
             const source = match[2];
-            if (/\\bsrc\\s*=/.test(attrs) || !source.trim()) continue;
-            const type = (attrs.match(/\\btype=["']([^"']+)["']/i) || [])[1] || 'text/javascript';
+            if (/\bsrc\s*=/.test(attrs) || !source.trim()) continue;
+            const type = (attrs.match(/\btype=["']([^"']+)["']/i) || [])[1] || 'text/javascript';
             if (!/javascript|ecmascript|module/i.test(type)) continue;
             new vm.Script(source, { filename: `app.html inline script ${++checked}` });
           }
