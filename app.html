@@ -3249,15 +3249,6 @@ async function mgSession(){
    try{await mgSb.rpc('team_claim_invitations')}catch(_e){}
  }
  return mgUser
- }
- if(!session) session=await mgEnsureTestSession();
- if(!session?.user) throw new Error('Não foi possível iniciar a sessão.');
- mgUser=session.user;
- if(!mgInvitationsClaimed){
-   mgInvitationsClaimed=true;
-   try{await mgSb.rpc('team_claim_invitations')}catch(_e){}
- }
- return mgUser
 }
 async function mgGetFarm(){
  await mgSession();
