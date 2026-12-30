@@ -1,0 +1,51 @@
+name: Diagnóstico privado do backup (sem SQL)
+on:
+  push:
+    branches: ['seguranca/preparar-restauracao-20261230']
+    paths: ['scripts/recovery_role_diagnostic.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar parser sem segredos
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          cp scripts/recovery_role_diagnostic.py scripts/recovery_real_prepare.py scripts/recovery_static_audit.py scripts/restore_preflight.py "$dir/"
+          cat >"$dir/Dockerfile" <<'EOF'
+          FROM python:3.12-bookworm
+          RUN pip install --no-cache-dir --only-binary=:all: pglast==7.24
+          WORKDIR /app
+          COPY recovery_role_diagnostic.py recovery_real_prepare.py recovery_static_audit.py restore_preflight.py ./
+          USER 65534:65534
+          ENTRYPOINT ["python3","-B","/app/recovery_role_diagnostic.py"]
+          EOF
+          docker build -t mg-real-prep:local "$dir"
+          rm -rf "$dir"
+          docker run --rm --network none --read-only --entrypoint python3 mg-real-prep:local -B -c "import ast; ast.parse(open('/app/recovery_role_diagnostic.py').read())"
+          bash -n scripts/recovery_real_restore.sh
+      - name: Validar origem e baixar apenas backup criptografado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_RUN_ID: '52510342520'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID" | python3 scripts/restore_preflight.py verify-run "$BACKUP_RUN_ID"
+          gh run download "$BACKUP_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "supabase-backup-oficial-$BACKUP_RUN_ID" --dir "$RUNNER_TEMP/mg-encrypted-backup"
+          chmod -R a+rX "$RUNNER_TEMP/mg-encrypted-backup"
+      - name: Diagnosticar sem executar SQL
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --log-driver none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=600m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --mount "type=bind,source=$RUNNER_TEMP/mg-encrypted-backup,target=/input,readonly" --env BACKUP_ENCRYPTION_PASSWORD mg-real-prep:local
+      - name: Limpeza do runner efêmero
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/mg-encrypted-backup"
