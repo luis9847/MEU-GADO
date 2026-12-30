@@ -31,10 +31,10 @@
 </section>
 <section id="passwordView" class="hidden">
 <h1>Definir nova senha</h1>
-<p>Escolha uma senha nova com pelo menos 12 caracteres. Depois, entre novamente no Meu Gado.</p>
+<p>Escolha uma senha nova com pelo menos 8 caracteres. Depois, entre novamente no Meu Gado.</p>
 <form id="passwordForm">
 <label for="newPassword">Nova senha</label>
-<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required>
+<input id="newPassword" type="password" autocomplete="new-password" minlength="8" required>
 <label for="confirmPassword">Confirme a nova senha</label>
 <input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required>
 <button id="saveButton" type="submit">Atualizar senha</button>
@@ -84,7 +84,7 @@
  });
  document.getElementById('passwordForm').addEventListener('submit',async event=>{
   event.preventDefault();const password=document.getElementById('newPassword').value,confirm=document.getElementById('confirmPassword').value;
-  if(password.length<12){status(passwordStatus,'Use uma senha com pelo menos 12 caracteres.',true);return;}
+  if(password.length<8){status(passwordStatus,'Use uma senha com pelo menos 8 caracteres.',true);return;}
   if(password!==confirm){status(passwordStatus,'As senhas não coincidem.',true);return;}
   const button=document.getElementById('saveButton');button.disabled=true;
   try{
