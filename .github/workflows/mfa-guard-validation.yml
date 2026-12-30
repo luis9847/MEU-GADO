@@ -1,4 +1,4 @@
-name: Validate farm MFA RLS
+name: Validate farm MFA and tenant isolation
 
 on:
   push:
@@ -6,14 +6,17 @@ on:
       - seguranca/auth-recuperacao-20261230
     paths:
       - .github/workflows/mfa-guard-validation.yml
-      - supabase/migrations/**/mfa_guard_farm_data.sql
+      - app.html
+      - supabase/migrations/20261230193000_mfa_guard_farm_data.sql
       - supabase/tests/mfa_guard_fixture.sql
+      - supabase/tests/farm_isolation_fixture.sql
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  postgres-policy-check:
+  policy-and-offline-checks:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -31,21 +34,21 @@ jobs:
           --health-retries 12
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mg_mfa_test
+      TENANT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mg_tenant_test
     steps:
       - name: Check out branch
         uses: actions/checkout@v4
 
-      - name: Prepare isolated PostgreSQL fixture
+      - name: Prepare isolated MFA PostgreSQL fixture
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/mfa_guard_fixture.sql
 
       - name: Apply MFA RLS migration to temporary PostgreSQL
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261230193000_mfa_guard_farm_data.sql
 
-      - name: Verify policy coverage and access behavior
+      - name: Verify MFA policy coverage and access behavior
         shell: bash
         run: |
           set -euo pipefail
-
           policy_count="$(psql "$DATABASE_URL" -X -Atq -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'mg_mfa_aal2_guard' AND permissive = 'RESTRICTIVE'")"
           if [[ "$policy_count" != "24" ]]; then
             echo "Expected 24 restrictive MFA policies, got $policy_count"
@@ -57,30 +60,81 @@ jobs:
             local aal="$2"
             psql "$DATABASE_URL" -X -Atq -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '$user_id'; SET request.jwt.claims = '{\"sub\":\"$user_id\",\"aal\":\"$aal\"}'; SELECT count(*) FROM public.animals"
           }
-
           assert_count() {
-            local user_id="$1"
-            local aal="$2"
-            local expected="$3"
             local actual
-            actual="$(select_count "$user_id" "$aal")"
-            if [[ "$actual" != "$expected" ]]; then
-              echo "Unexpected SELECT count for aal=$aal: expected $expected, got $actual"
+            actual="$(select_count "$1" "$2")"
+            if [[ "$actual" != "$3" ]]; then
+              echo "Unexpected SELECT count for aal=$2: expected $3, got $actual"
               exit 1
             fi
           }
-
           assert_count 11111111-1111-4111-8111-111111111111 aal1 1
           assert_count 22222222-2222-4222-8222-222222222222 aal1 0
           assert_count 22222222-2222-4222-8222-222222222222 aal2 1
 
           psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111'; SET request.jwt.claims = '{\"sub\":\"11111111-1111-4111-8111-111111111111\",\"aal\":\"aal1\"}'; INSERT INTO public.animals (id, farm_id) VALUES (10, 1)"
-
           if psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222'; SET request.jwt.claims = '{\"sub\":\"22222222-2222-4222-8222-222222222222\",\"aal\":\"aal1\"}'; INSERT INTO public.animals (id, farm_id) VALUES (11, 1)" >/dev/null 2>&1; then
-            echo "AAL1 write unexpectedly succeeded for a user with verified MFA"
+            echo "AAL1 write unexpectedly succeeded for an enrolled user"
             exit 1
           fi
-
           psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222'; SET request.jwt.claims = '{\"sub\":\"22222222-2222-4222-8222-222222222222\",\"aal\":\"aal2\"}'; INSERT INTO public.animals (id, farm_id) VALUES (12, 1)"
+          echo "PASS: MFA policies and access behavior."
 
-          echo "PASS: 24 restrictive policies; AAL1 allowed without MFA; enrolled AAL1 denied; AAL2 allowed."
+      - name: Prepare separate synthetic farm database
+        run: |
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE mg_tenant_test"
+          psql "$TENANT_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/farm_isolation_fixture.sql
+
+      - name: Verify tenant isolation with synthetic farms
+        shell: bash
+        run: |
+          set -euo pipefail
+          count_rows() {
+            psql "$TENANT_DATABASE_URL" -X -Atq -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '$1'; SELECT count(*) FROM public.animals WHERE farm_id = $2"
+          }
+          assert_rows() {
+            local actual
+            actual="$(count_rows "$1" "$2")"
+            if [[ "$actual" != "$3" ]]; then
+              echo "Unexpected farm $2 row count for user $1: expected $3, got $actual"
+              exit 1
+            fi
+          }
+          assert_rows 11111111-1111-4111-8111-111111111111 1 0
+          assert_rows 22222222-2222-4222-8222-222222222222 1 1
+          assert_rows 33333333-3333-4333-8333-333333333333 1 0
+          assert_rows 33333333-3333-4333-8333-333333333333 2 1
+          assert_rows 55555555-5555-4555-8555-555555555555 3 0
+          assert_rows 66666666-6666-4666-8666-666666666666 4 0
+
+          if psql "$TENANT_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '33333333-3333-4333-8333-333333333333'; INSERT INTO public.animals (id, farm_id) VALUES (999, 1)" >/dev/null 2>&1; then
+            echo "Cross-farm INSERT unexpectedly succeeded"
+            exit 1
+          fi
+          echo "PASS: synthetic users are limited to their active farm."
+
+      - name: Set up Node.js for offline script syntax check
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check inline JavaScript syntax
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const html = fs.readFileSync('app.html', 'utf8');
+          const re = /<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi;
+          let match;
+          let checked = 0;
+          while ((match = re.exec(html))) {
+            const attrs = match[1];
+            const source = match[2];
+            if (/\\bsrc\\s*=/.test(attrs) || !source.trim()) continue;
+            const type = (attrs.match(/\\btype=["']([^"']+)["']/i) || [])[1] || 'text/javascript';
+            if (!/javascript|ecmascript|module/i.test(type)) continue;
+            new vm.Script(source, { filename: `app.html inline script ${++checked}` });
+          }
+          if (!checked) throw new Error('No inline JavaScript found');
+          console.log(`PASS: syntax checked in ${checked} inline scripts.`);
+          NODE
