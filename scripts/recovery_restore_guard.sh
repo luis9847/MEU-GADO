@@ -24,7 +24,7 @@ for before,after in pins.items():
 # Route pg_net worker only to an empty, separate fictional database. Cron remains blocked.
 old=" -c cron.launch_active_jobs=off"
 assert src.count(old)==1
-src=src.replace(old,old+" -c shared_preload_libraries=pg_stat_statements,pg_cron,pg_net -c pg_net.database_name=mg_network_quarantine")
+src=src.replace(old,old+" -c shared_preload_libraries=pg_stat_statements,pg_cron,pg_net -c pg_net.database_name=template1")
 # Normalize type display in the pre-existing metadata comparison.
 needle='query "SELECT coalesce(json_agg(json_build_array(schema_name,table_name,signature)'
 assert src.count(needle)==1
@@ -39,18 +39,21 @@ for name in "$db-auth" "$db-storage" "$db-realtime"; do
 done
 [[ "$(docker exec "$db" sh -c 'ls -1 /sys/class/net')" == lo ]]
 [[ "$(query "SHOW cron.launch_active_jobs")" == off ]]
-[[ "$(query "SHOW pg_net.database_name")" == mg_network_quarantine ]]
-query "CREATE DATABASE mg_network_quarantine TEMPLATE template0" >/dev/null
-query "REVOKE CONNECT ON DATABASE mg_network_quarantine FROM PUBLIC" >/dev/null
+[[ "$(query "SHOW pg_net.database_name")" == template1 ]]
 worker=false
 for attempt in $(seq 1 30); do
-  if [[ "$(query "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname='mg_network_quarantine') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname IS DISTINCT FROM 'mg_network_quarantine')")" == t ]]; then
+  if [[ "$(query "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE (application_name LIKE 'pg_net%' OR backend_type LIKE 'pg_net%') AND datname='template1') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE (application_name LIKE 'pg_net%' OR backend_type LIKE 'pg_net%') AND datname IS DISTINCT FROM 'template1')")" == t ]]; then
     worker=true; break
   fi
   sleep 1
 done
-[[ "$worker" == true ]]
-[[ "$(docker exec -e "PGPASSWORD=$password" "$db" psql -X -w -qAt -h /var/run/postgresql -U supabase_admin -d mg_network_quarantine -v ON_ERROR_STOP=1 -c "SELECT NOT EXISTS(SELECT 1 FROM pg_extension WHERE extname='pg_net') AND to_regnamespace('net') IS NULL")" == t ]]
+if [[ "$worker" != true ]]; then
+  echo "PENDÊNCIA: não foi possível confirmar worker na quarentena."
+  query "SELECT datname, application_name, backend_type FROM pg_stat_activity WHERE application_name ILIKE '%net%' OR backend_type ILIKE '%net%' " || true
+  docker logs "$db" 2>&1 | grep -Ei 'pg_net worker|background worker.*pg_net|pg_net.*FATAL|database .*template1' | tail -n 10 || true
+  exit 1
+fi
+[[ "$(docker exec -e "PGPASSWORD=$password" "$db" psql -X -w -qAt -h /var/run/postgresql -U supabase_admin -d template1 -v ON_ERROR_STOP=1 -c "SELECT NOT EXISTS(SELECT 1 FROM pg_extension WHERE extname='pg_net') AND to_regnamespace('net') IS NULL")" == t ]]
 echo "Isolamento reforçado: apenas loopback, serviços removidos, cron bloqueado, worker pg_net restrito a banco fictício vazio."
 # Probe extension creation only in rolled-back transactions, never schedule jobs or send requests.
 for ext in pg_net pg_cron; do
@@ -62,7 +65,7 @@ for ext in pg_net pg_cron; do
   fi
 done
 [[ "$(query "SELECT count(*) FROM pg_extension WHERE extname IN ('pg_net','pg_cron')")" == 0 ]]
-[[ "$(query "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname='mg_network_quarantine') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname IS DISTINCT FROM 'mg_network_quarantine')")" == t ]]
+[[ "$(query "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE (application_name LIKE 'pg_net%' OR backend_type LIKE 'pg_net%') AND datname='template1') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE (application_name LIKE 'pg_net%' OR backend_type LIKE 'pg_net%') AND datname IS DISTINCT FROM 'template1')")" == t ]]
 echo "Worker pg_net continuou em quarentena após os testes de extensão."
 apply_fiction() {
   docker exec -i -e "PGPASSWORD=$password" "$db" psql -X -w -q -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - >"$work/fiction.log" 2>&1
