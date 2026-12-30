@@ -1638,6 +1638,28 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
 </div>
 <div class="modal" id="syncCenterModal"><div class="modalbox"><div class="head"><div><h3>Central de sincronização</h3><div class="sub">Acompanhe os lançamentos feitos no Modo Campo Offline</div></div><button class="btn secondary" onclick="closeModal('syncCenterModal')">Fechar</button></div><div id="syncCenterBody"></div></div></div>
 
+<div class="modal" id="mgMfaSettingsModal" role="dialog" aria-modal="true" aria-labelledby="mgMfaSettingsTitle">
+  <div class="modalbox">
+    <div class="head"><div><h3 id="mgMfaSettingsTitle">Segurança da conta</h3><div class="sub">Gerencie o autenticador de dois fatores desta conta.</div></div><button class="btn secondary" type="button" onclick="closeModal('mgMfaSettingsModal')">Fechar</button></div>
+    <p id="mgMfaSettingsStatus" role="status" aria-live="polite">Carregando proteção…</p>
+    <button id="mgMfaEnrollButton" class="btn primary" type="button" onclick="mgStartMfaEnrollment()">Ativar autenticador TOTP</button>
+    <div id="mgMfaEnrollPanel" class="hidden">
+      <p>Escaneie o QR Code com seu aplicativo autenticador e informe o código de 6 dígitos para confirmar.</p>
+      <p>Após a ativação, as outras sessões conectadas podem ser encerradas.</p>
+      <img id="mgMfaQrCode" alt="QR Code para configurar o autenticador" style="display:block;max-width:220px;width:100%;height:auto;margin:12px auto">
+      <details><summary>Mostrar chave de configuração manual</summary><code id="mgMfaManualSecret" style="display:block;word-break:break-all;padding:10px"></code></details>
+      <label class="mg-test-login-field">Código de verificação
+        <input id="mgMfaEnrollCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000">
+      </label>
+      <div id="mgMfaEnrollError" class="mg-test-login-error" role="status" aria-live="polite"></div>
+      <button id="mgMfaVerifyEnrollButton" class="btn primary" type="button" onclick="mgVerifyMfaEnrollment()">Confirmar ativação</button>
+      <button class="btn secondary" type="button" onclick="mgCancelMfaEnrollment()">Cancelar</button>
+    </div>
+    <button id="mgMfaRemovePendingButton" class="btn secondary hidden" type="button" onclick="mgRemovePendingMfa()">Remover configuração incompleta</button>
+    <button id="mgMfaDisableButton" class="btn secondary hidden" type="button" onclick="mgDisableMfa()">Remover autenticador ativo</button>
+  </div>
+</div>
+
 <div id="mgTestLoginGate" class="mg-test-login-gate">
   <form class="mg-test-login-card" autocomplete="on" onsubmit="event.preventDefault();mgTestDoLogin()">
     <div class="mg-test-login-brand">
@@ -1705,7 +1727,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <button class="side-link" data-v="ajuda" onclick="show('ajuda',this)">? <span>Ajuda</span></button>
     <button class="side-link" onclick="showTermsOfUse()">▤ <span>Termos de Uso</span></button>
     <button class="side-link" data-v="lixeira" onclick="show('lixeira',this);loadTrash()">♲ <span>Lixeira</span><b id="trashCountBadge" class="news-new hidden">0</b></button>
-    <button class="side-link" onclick="logout()">↪ <span>Sair</span></button>
+    <button class="side-link" onclick="mgOpenSecuritySettings()">♙ <span>Segurança da conta</span></button>\r\n    <button class="side-link" onclick="logout()">↪ <span>Sair</span></button>
     <button class="side-link" onclick="logoutEverywhere()">↪ <span>Sair de todos os dispositivos</span></button>
   </div>
 </aside>
@@ -6578,6 +6600,89 @@ async function saveProfile(){
     dashGreeting.textContent=`${greeting}, ${displayName.split(/\s+/)[0]}!`;
   }
   alert('Dados atualizados com sucesso.');
+}
+let mgMfaVerifiedFactorId=null,mgMfaPendingFactorId=null,mgMfaChallengeId=null;
+function mgMfaShow(id,show){const el=document.getElementById(id);if(!el)return;el.hidden=!show;el.classList.toggle('hidden',!show);}
+function mgMfaMessage(message,isError=false){const el=document.getElementById('mgMfaSettingsStatus');if(el){el.textContent=message;el.style.color=isError?'#a12424':'';}}
+function mgMfaClearEnrollment(){
+ mgMfaChallengeId=null;document.getElementById('mgMfaQrCode').removeAttribute('src');
+ document.getElementById('mgMfaManualSecret').textContent='';document.getElementById('mgMfaEnrollCode').value='';
+ mgMfaShow('mgMfaEnrollPanel',false);
+}
+async function mgOpenSecuritySettings(){
+ try{await mgSession();openModal('mgMfaSettingsModal');await mgRefreshMfaSettings();}
+ catch(_error){alert('Não foi possível abrir as configurações de segurança agora. Verifique sua conexão e tente novamente.');}
+}
+async function mgRefreshMfaSettings(){
+ mgMfaMessage('Carregando proteção…');
+ const {data,error}=await mgSb.auth.mfa.listFactors();
+ if(error){mgMfaMessage('Não foi possível consultar os autenticadores desta conta.',true);return;}
+ const factors=data?.totp||[],verified=factors.find(f=>f.status==='verified'),pending=factors.find(f=>f.status==='unverified');
+ mgMfaVerifiedFactorId=verified?.id||null;mgMfaPendingFactorId=pending?.id||null;
+ mgMfaClearEnrollment();
+ mgMfaShow('mgMfaDisableButton',!!verified);
+ mgMfaShow('mgMfaRemovePendingButton',!verified&&!!pending);
+ mgMfaShow('mgMfaEnrollButton',!verified&&!pending);
+ if(verified)mgMfaMessage('Autenticador TOTP ativo. O app pedirá um código ao entrar nesta conta.');
+ else if(pending)mgMfaMessage('Há uma configuração de autenticador não concluída. Remova-a para começar novamente.');
+ else mgMfaMessage('A autenticação em dois fatores está desativada.');
+}
+async function mgStartMfaEnrollment(){
+ const button=document.getElementById('mgMfaEnrollButton');button.disabled=true;
+ try{
+  await mgSession();
+  const existing=await mgSb.auth.mfa.listFactors();
+  if(existing.error)throw existing.error;
+  if((existing.data?.totp||[]).some(f=>f.status==='verified')){await mgRefreshMfaSettings();return;}
+  if((existing.data?.totp||[]).some(f=>f.status==='unverified')){mgMfaMessage('Remova a configuração incompleta antes de iniciar outra.',true);return;}
+  const result=await mgSb.auth.mfa.enroll({factorType:'totp',friendlyName:'Meu Gado'});
+  if(result.error)throw result.error;
+  mgMfaPendingFactorId=result.data.id;
+  document.getElementById('mgMfaQrCode').src=result.data.totp.qr_code;
+  document.getElementById('mgMfaManualSecret').textContent=result.data.totp.secret||'';
+  const challenge=await mgSb.auth.mfa.challenge({factorId:mgMfaPendingFactorId});
+  if(challenge.error)throw challenge.error;
+  mgMfaChallengeId=challenge.data.id;mgMfaShow('mgMfaEnrollPanel',true);
+  document.getElementById('mgMfaEnrollCode').focus();
+  mgMfaMessage('Escaneie o código e confirme com seu aplicativo autenticador.');
+ }catch(_error){mgMfaMessage('Não foi possível iniciar a configuração. Tente novamente.',true);}
+ finally{button.disabled=false;}
+}
+async function mgVerifyMfaEnrollment(){
+ const input=document.getElementById('mgMfaEnrollCode'),button=document.getElementById('mgMfaVerifyEnrollButton'),error=document.getElementById('mgMfaEnrollError');
+ const code=(input.value||'').replace(/\\s/g,'');if(error)error.textContent='';
+ if(!/^\\d{6}$/.test(code)){if(error)error.textContent='Informe o código de 6 dígitos.';return;}
+ if(!mgMfaPendingFactorId||!mgMfaChallengeId){if(error)error.textContent='Reinicie a configuração do autenticador.';return;}
+ button.disabled=true;
+ try{
+  const result=await mgSb.auth.mfa.verify({factorId:mgMfaPendingFactorId,challengeId:mgMfaChallengeId,code});
+  if(result.error)throw result.error;
+  await mgSb.auth.refreshSession();
+  mgMfaPendingFactorId=null;mgMfaChallengeId=null;await mgRefreshMfaSettings();
+  mgMfaMessage('Autenticador ativado. Use um código dele nas próximas entradas.');
+ }catch(_error){if(error)error.textContent='Código inválido ou expirado. Confira o código e tente novamente.';}
+ finally{button.disabled=false;}
+}
+async function mgCancelMfaEnrollment(){
+ if(mgMfaPendingFactorId){try{await mgSb.auth.mfa.unenroll({factorId:mgMfaPendingFactorId});}catch(_error){}}
+ mgMfaPendingFactorId=null;mgMfaClearEnrollment();await mgRefreshMfaSettings();
+}
+async function mgRemovePendingMfa(){
+ if(!mgMfaPendingFactorId)return;
+ const {error}=await mgSb.auth.mfa.unenroll({factorId:mgMfaPendingFactorId});
+ if(error){mgMfaMessage('Não foi possível remover a configuração incompleta.',true);return;}
+ mgMfaPendingFactorId=null;await mgRefreshMfaSettings();
+}
+async function mgDisableMfa(){
+ if(!mgMfaVerifiedFactorId||!confirm('Remover este autenticador? A conta ficará sem esta camada de proteção.'))return;
+ const button=document.getElementById('mgMfaDisableButton');button.disabled=true;
+ try{
+  const {error}=await mgSb.auth.mfa.unenroll({factorId:mgMfaVerifiedFactorId});
+  if(error)throw error;
+  await mgSb.auth.refreshSession();mgMfaVerifiedFactorId=null;await mgRefreshMfaSettings();
+  mgMfaMessage('Autenticador removido.');
+ }catch(_error){mgMfaMessage('Não foi possível remover o autenticador. Entre novamente e tente outra vez.',true);}
+ finally{button.disabled=false;}
 }
 async function logout(){try{localStorage.removeItem('mg_last_view')}catch(e){} await api('/api/logout',{method:'POST'});location.href='/'}
 async function logoutEverywhere(){
