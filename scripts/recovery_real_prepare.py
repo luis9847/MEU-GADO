@@ -17,6 +17,11 @@ SCHEMA={"CreateSchemaStmt","CreateStmt","CreateSeqStmt","CreateFunctionStmt","Cr
 "AlterTypeStmt","CompositeTypeStmt","RuleStmt","CreateTableAsStmt"}
 ROLE={"GrantRoleStmt","GrantStmt","CommentStmt","AlterRoleStmt","AlterRoleSetStmt","CreateRoleStmt"}
 def safe_set(n,phase):
+    # pg_dumpall emits this documented header; accept only the exact disabled read-only value.
+    if n.name=="default_transaction_read_only":
+        if phase!="roles" or len(n.args or ())!=1 or getattr(getattr(n.args[0],"val",None),"sval",None)!="off":
+            raise ValueError("read-only header")
+        return
     if n.name not in SETTINGS:
         raise ValueError("settings")
     if n.name=="session_replication_role":
@@ -64,7 +69,7 @@ def gate(text,phase):
             else:
                 raise ValueError("statement")
         except ValueError:
-            print("Bloqueio AST: "+phase+"/"+name,file=sys.stderr)
+            print("Bloqueio AST: "+phase+"/"+name+("/"+n.name if isinstance(n,ast.VariableSetStmt) and n.name in SETTINGS else ""),file=sys.stderr)
             raise
 def ident(x):
     return '"'+x.replace('"','""')+'"'

@@ -2,7 +2,7 @@ name: Restauração real isolada autorizada
 on:
   push:
     branches: ['seguranca/preparar-restauracao-20261230']
-    paths: ['.github/workflows/recovery-real-isolated.yml']
+    paths: ['scripts/recovery_real_prepare.py']
 permissions:
   contents: read
   actions: read
