@@ -2,7 +2,7 @@ name: Compatibilidade Supabase isolado (sem dados reais)
 on:
   push:
     branches: ['seguranca/preparar-restauracao-20261230']
-    paths: ['.github/workflows/recovery-supabase-compat.yml']
+    paths: ['scripts/recovery_supabase_compat.sh']
 permissions:
   contents: read
 jobs:

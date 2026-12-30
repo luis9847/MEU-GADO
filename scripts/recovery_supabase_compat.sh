@@ -26,11 +26,11 @@ image="$(docker image inspect "$tag" --format '{{.Id}}')"
 [[ "$image" =~ ^sha256:[0-9a-f]{64}$ ]]
 docker image inspect "$image" --format 'Digest Supabase: {{index .RepoDigests 0}}'
 password="$(openssl rand -hex 24)"
-docker run --rm -d --name "$db" --network none --no-healthcheck \
+docker run -d --name "$db" --network none --no-healthcheck \
   --security-opt no-new-privileges --memory 2g --cpus 2 --pids-limit 512 \
   --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev,size=768m \
-  -e "POSTGRES_PASSWORD=$password" -e POSTGRES_DB=postgres \
-  "$image" postgres -D /etc/postgresql -c listen_addresses=127.0.0.1 -c cron.launch_active_jobs=off >/dev/null
+  -e "POSTGRES_PASSWORD=$password" -e "PGPASSWORD=$password" -e POSTGRES_HOST=/var/run/postgresql -e POSTGRES_DB=postgres -e PGDATABASE=postgres \
+  "$image" postgres -c config_file=/etc/postgresql/postgresql.conf -c listen_addresses=127.0.0.1 -c cron.launch_active_jobs=off >/dev/null
 docker container inspect "$db" | python3 -c '
 import json,sys
 c=json.load(sys.stdin)[0]; h=c["HostConfig"]
@@ -53,7 +53,11 @@ for attempt in $(seq 1 120); do
   fi
   sleep 1
 done
-if [[ "$ready" != true ]]; then echo "Inicialização Supabase não concluída." >&2; exit 1; fi
+if [[ "$ready" != true ]]; then
+  echo "Inicialização Supabase não concluída." >&2
+  docker logs "$db" 2>&1 | sed "s/$password/[senha fictícia ocultada]/g" | grep -Ei 'error|fatal|panic|permission denied|could not|failed|no such' | tail -n 12 || true
+  exit 1
+fi
 [[ "$(query "SELECT current_setting('server_version_num')::int / 10000")" == 17 ]]
 [[ "$(query "SHOW listen_addresses")" == "127.0.0.1" ]]
 [[ "$(query "SELECT current_setting('cron.launch_active_jobs',true)")" == "off" ]]
