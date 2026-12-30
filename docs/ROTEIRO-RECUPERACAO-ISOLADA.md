@@ -8,7 +8,7 @@ Este roteiro prepara uma recuperação de banco PostgreSQL/Supabase em instânci
 - Conferir origem, validade, checksum e estrutura do backup; confirmar a comparação estática com os schemas gerenciados.
 - Usar imagens oficiais previamente verificadas, fixadas por digest, e inicializar Auth/Storage/Realtime antes de fornecer qualquer material real. Encerrar os serviços e verificar que nenhum ficou ativo.
 - Ambiente descartável sem rede externa, sem portas publicadas, sem volumes de host sensíveis, sem Docker socket dentro dos containers; dados e arquivos descriptografados em tmpfs. Credenciais fictícias e limites de CPU, memória, processos e duração. Nunca fornecer URL ou chave de produção/testes.
-- Bloquear cron, pg_net e integrações. Se uma extensão necessária não puder ser instalada com execução externa bloqueada, interromper e revisar o perfil de isolamento; não reativar automaticamente.
+- Bloquear cron, pg_net e integrações. O perfil sem preload de pg_net pode impedir a instalação. O perfil alternativo em ensaio mantém a rede bloqueada e direciona o worker pg_net exclusivamente a um banco fictício vazio, separado do destino; verificar identidade do worker antes e depois de instalar a extensão. Se uma extensão necessária não puder ser instalada com execução externa bloqueada, interromper e revisar o perfil de isolamento; não reativar automaticamente.
 - Revisar comandos que alteram privilégios, configurações de sessão, funções SECURITY DEFINER, triggers e possíveis comunicações externas. Ausência de um indicador sintático não prova ausência de risco.
 
 ## Sequência proposta (após autorização)

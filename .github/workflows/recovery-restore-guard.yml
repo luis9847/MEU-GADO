@@ -2,7 +2,7 @@ name: Ensaio final de proteção da recuperação
 on:
   push:
     branches: ['seguranca/preparar-restauracao-20261230']
-    paths: ['.github/workflows/recovery-restore-guard.yml']
+    paths: ['scripts/recovery_restore_guard.sh']
 permissions:
   contents: read
 jobs:

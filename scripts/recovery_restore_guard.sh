@@ -21,10 +21,10 @@ pins={
 for before,after in pins.items():
     assert src.count(before)==1
     src=src.replace(before,after)
-# No pg_net preload. Retain cron preload but prohibit active jobs.
+# Route pg_net worker only to an empty, separate fictional database. Cron remains blocked.
 old=" -c cron.launch_active_jobs=off"
 assert src.count(old)==1
-src=src.replace(old,old+" -c shared_preload_libraries=pg_stat_statements,pg_cron")
+src=src.replace(old,old+" -c shared_preload_libraries=pg_stat_statements,pg_cron,pg_net -c pg_net.database_name=mg_network_quarantine")
 # Normalize type display in the pre-existing metadata comparison.
 needle='query "SELECT coalesce(json_agg(json_build_array(schema_name,table_name,signature)'
 assert src.count(needle)==1
@@ -39,18 +39,31 @@ for name in "$db-auth" "$db-storage" "$db-realtime"; do
 done
 [[ "$(docker exec "$db" sh -c 'ls -1 /sys/class/net')" == lo ]]
 [[ "$(query "SHOW cron.launch_active_jobs")" == off ]]
-[[ "$(query "SELECT current_setting('shared_preload_libraries') NOT LIKE '%pg_net%'")" == t ]]
-[[ "$(query "SELECT NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE backend_type ILIKE '%pg_net%' OR backend_type ILIKE '%pg net%')")" == t ]]
-echo "Isolamento reforçado: apenas loopback, serviços removidos, cron bloqueado, pg_net sem preload."
+[[ "$(query "SHOW pg_net.database_name")" == mg_network_quarantine ]]
+query "CREATE DATABASE mg_network_quarantine TEMPLATE template0" >/dev/null
+query "REVOKE CONNECT ON DATABASE mg_network_quarantine FROM PUBLIC" >/dev/null
+worker=false
+for attempt in $(seq 1 30); do
+  if [[ "$(query "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname='mg_network_quarantine') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname IS DISTINCT FROM 'mg_network_quarantine')")" == t ]]; then
+    worker=true; break
+  fi
+  sleep 1
+done
+[[ "$worker" == true ]]
+[[ "$(docker exec -e "PGPASSWORD=$password" "$db" psql -X -w -qAt -h /var/run/postgresql -U supabase_admin -d mg_network_quarantine -v ON_ERROR_STOP=1 -c "SELECT NOT EXISTS(SELECT 1 FROM pg_extension WHERE extname='pg_net') AND to_regnamespace('net') IS NULL")" == t ]]
+echo "Isolamento reforçado: apenas loopback, serviços removidos, cron bloqueado, worker pg_net restrito a banco fictício vazio."
 # Probe extension creation only in rolled-back transactions, never schedule jobs or send requests.
 for ext in pg_net pg_cron; do
   if query "BEGIN; CREATE EXTENSION IF NOT EXISTS $ext; ROLLBACK;" >"$work/ext-probe.log" 2>&1; then
     echo "Extensão $ext: definição criável com rollback neste perfil."
   else
     echo "PENDÊNCIA $ext: definição não criável neste perfil; não reativar automaticamente."
+    exit 1
   fi
 done
 [[ "$(query "SELECT count(*) FROM pg_extension WHERE extname IN ('pg_net','pg_cron')")" == 0 ]]
+[[ "$(query "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname='mg_network_quarantine') AND NOT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name LIKE 'pg_net %' AND datname IS DISTINCT FROM 'mg_network_quarantine')")" == t ]]
+echo "Worker pg_net continuou em quarentena após os testes de extensão."
 apply_fiction() {
   docker exec -i -e "PGPASSWORD=$password" "$db" psql -X -w -q -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 --single-transaction -f - >"$work/fiction.log" 2>&1
 }
