@@ -12,7 +12,7 @@ A rotina diária de backup continua com agendamento e geração originais. Esta 
 
 ## Próxima etapa após revisão e autorização
 
-O fluxo `supabase-restore-preflight.yml` valida a origem de um backup oficial bem-sucedido da main, SHA-256, descriptografia, estrutura do tar (sem extração), destino exato, TLS com verificação de certificado e conexão somente leitura a um PostgreSQL 17 vazio, sem usuários, arquivos de Storage ou extensões de chamadas externas. Se o certificado do pooler não for verificável pelo CA do runner, a operação falha; não desabilitar TLS para contornar.
+O fluxo `supabase-restore-preflight.yml` valida a origem de um backup oficial bem-sucedido da main, SHA-256, descriptografia, estrutura do tar (sem extração), destino exato, TLS com verificação de certificado e conexão somente leitura a um PostgreSQL 17 vazio, sem usuários, arquivos de Storage ou extensões de chamadas externas. A conexão usa exclusivamente o certificado público Supabase Root 2021 CA, versionado em `scripts/certs/supabase-prod-ca-2021.crt`, com SHA-256 fixado no script. A operação falha se o arquivo estiver ausente, alterado ou se a cadeia TLS/hostname não puder ser verificada. A transação é explicitamente `BEGIN READ ONLY` e termina com `ROLLBACK`. Em caso de rotação da CA, revisar o certificado oficial antes de atualizar o arquivo e o hash. Fonte oficial: https://supabase.com/docs/guides/platform/ssl-enforcement.
 
 Para permitir execução manual de um novo workflow no GitHub, ele deverá estar disponível na branch padrão; isso exige aprovação separada. O fluxo não recebe `SUPABASE_DB_URL` e não pode executar uma restauração. O arquivo temporário descriptografado é removido pelo contexto temporário; o artefato criptografado é removido no encerramento do job.
 

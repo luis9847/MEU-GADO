@@ -8,7 +8,7 @@ from unittest.mock import patch
 import subprocess
 import json
 
-from scripts.restore_preflight import TEST_REF, PROD_REF, target_parameters, verify_digest, verify_tar, verify_run, check_target, connection_failure, TargetError
+from scripts.restore_preflight import TEST_REF, PROD_REF, target_parameters, verify_digest, verify_tar, verify_run, check_target, connection_failure, TargetError, verify_ca, SUPABASE_CA
 
 
 class PreflightTest(unittest.TestCase):
@@ -19,6 +19,7 @@ class PreflightTest(unittest.TestCase):
         p = target_parameters(self.uri(), TEST_REF)
         self.assertEqual(p["PGPASSWORD"], "mock@password")
         self.assertEqual(p["PGSSLMODE"], "verify-full")
+        self.assertEqual(p["PGSSLROOTCERT"], str(SUPABASE_CA))
         self.assertNotIn("PGOPTIONS", p)
         self.assertEqual(p["PGGSSENCMODE"], "disable")
 
@@ -50,6 +51,16 @@ class PreflightTest(unittest.TestCase):
         run.return_value = subprocess.CompletedProcess([], 0, json.dumps(info), "")
         with self.assertRaises(TargetError):
             check_target(target_parameters(self.uri(), TEST_REF))
+
+    def test_pinned_ca_rejects_tampering(self):
+        verify_ca(SUPABASE_CA)
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "bad.crt"
+            bad.write_bytes(b"not the trusted certificate")
+            with self.assertRaises(TargetError):
+                verify_ca(bad)
+            with self.assertRaises(TargetError):
+                verify_ca(Path(tmp) / "missing.crt")
 
     def test_diagnostics_never_echo_secret(self):
         error = "password authentication failed for secret-DO-NOT-PRINT"
