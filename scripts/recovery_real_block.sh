@@ -28,11 +28,12 @@ docker exec -i "$db" sh -ec 'umask 077; cat > /tmp/mg-restore/validate.sql' < sc
 if ! docker exec -e "PGPASSWORD=$password" "$db" sh -ec '
   cd /tmp/mg-restore
   psql -X -w -q -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate --single-transaction \
-    -c "SELECT 1" -f privileges.sql -f roles.sql -f schema.sql -f manifest.sql \
-    -c "SET LOCAL session_replication_role=replica" -f data.sql \
-    -c "SET LOCAL session_replication_role=origin" -f validate.sql > result.log 2>&1
+    -c "SELECT 1" -c "\\echo MG_STAGE_PRIVILEGES" -f privileges.sql -c "\\echo MG_STAGE_ROLES" -f roles.sql -c "\\echo MG_STAGE_SCHEMA" -f schema.sql -c "\\echo MG_STAGE_MANIFEST" -f manifest.sql \
+    -c "SET LOCAL session_replication_role=replica" -c "\\echo MG_STAGE_DATA" -f data.sql \
+    -c "SET LOCAL session_replication_role=origin" -c "\\echo MG_STAGE_VALIDATION" -f validate.sql > result.log 2>&1
 '; then
   echo "Importação interrompida; transação revertida. Nenhum SQL ou valor exibido."
+  docker exec "$db" sh -c 'grep -xE "MG_STAGE_(PRIVILEGES|ROLES|SCHEMA|MANIFEST|DATA|VALIDATION)" /tmp/mg-restore/result.log | tail -n 1' || true
   docker exec "$db" sh -c 'grep -oE "ERROR: +[A-Z0-9]{5}$" /tmp/mg-restore/result.log | sed "s/ERROR: */SQLSTATE: /" | sort -u | head -n 5' || true
   docker exec "$db" rm -rf /tmp/mg-restore
   exit 1

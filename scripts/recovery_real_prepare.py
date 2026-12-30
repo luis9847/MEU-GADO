@@ -27,6 +27,24 @@ def safe_set(n,phase):
     if n.name=="session_replication_role":
         if phase!="data" or len(n.args or ())!=1 or getattr(getattr(n.args[0],"val",None),"sval",None)!="replica":
             raise ValueError("replication setting")
+def safe_role_setting(n):
+    # Only the four built-in timeout settings identified by the private audit.
+    role=getattr(n.role,"rolename",None)
+    setting=n.setstmt
+    if n.database or role not in {"anon","authenticated","authenticator","supabase_admin"} or getattr(n.role.roletype,"name",None)!="ROLESPEC_CSTRING" or setting.name!="statement_timeout" or getattr(setting.kind,"name",None)!="VAR_SET_VALUE" or setting.is_local:
+        raise ValueError("role setting scope")
+    args=setting.args or ()
+    if len(args)!=1 or not isinstance(args[0],ast.A_Const):
+        raise ValueError("role timeout shape")
+    val=args[0].val
+    if isinstance(val,ast.Integer):
+        ms=val.ival
+    elif isinstance(val,ast.String):
+        m=re.fullmatch(r"([0-9]{1,7})(ms|s|min)?",val.sval)
+        if not m: raise ValueError("role timeout literal")
+        ms=int(m[1])*{None:1,"ms":1,"s":1000,"min":60000}[m[2]]
+    else: raise ValueError("role timeout type")
+    if not 0<=ms<=3600000: raise ValueError("role timeout bound")
 def safe_select(n,phase):
     targets=n.targetList or ()
     if len(targets)!=1 or n.fromClause or n.whereClause or n.withClause or n.larg or n.rarg or not isinstance(targets[0].val,ast.FuncCall):
@@ -45,12 +63,16 @@ def safe_select(n,phase):
     else:
         raise ValueError("select function")
 def gate(text,phase):
-    for raw in parse_sql(text):
+    statements=parse_sql(text)
+    for i,raw in enumerate(statements):
         n=raw.stmt
         name=type(n).__name__
         try:
             if isinstance(n,ast.VariableSetStmt):
-                safe_set(n,phase)
+                if getattr(n.kind,"name",None)=="VAR_RESET_ALL":
+                    if phase not in {"roles","data"} or i!=len(statements)-1 or n.args or n.name or n.is_local:
+                        raise ValueError("reset must be last")
+                else: safe_set(n,phase)
             elif isinstance(n,ast.SelectStmt):
                 safe_select(n,phase)
             elif phase=="schema" and name in SCHEMA:
@@ -62,6 +84,8 @@ def gate(text,phase):
                             raise ValueError("function language")
                 if name=="CreateTableAsStmt" and not n.into.skipData:
                     raise ValueError("materialization")
+            elif phase=="roles" and isinstance(n,ast.AlterRoleSetStmt):
+                safe_role_setting(n)
             elif phase=="roles" and name in ROLE:
                 # Roles and role settings require separate inspection if present.
                 if name not in {"CommentStmt","GrantStmt","GrantRoleStmt"}:
@@ -81,6 +105,7 @@ def relname(key):
 def count_data(stream):
     result={}
     other=[]
+    tail=[]
     active=None
     for raw in stream:
         if active is not None:
@@ -97,9 +122,17 @@ def count_data(stream):
                 if not key or key in result: raise ValueError("copy relation")
                 result[key]=0
                 active=key
-            else: other.append(line)
+                tail=[]
+            else:
+                other.append(line)
+                tail.append(line)
     if active is not None: raise ValueError("copy end")
-    gate(sql_text(other),"data")
+    text=sql_text(other)
+    gate(text,"data")
+    # A RESET ALL must be after the final COPY (not just the final non-COPY SQL).
+    resets=lambda sql: sum(isinstance(r.stmt,ast.VariableSetStmt) and getattr(r.stmt.kind,"name",None)=="VAR_RESET_ALL" for r in parse_sql(sql))
+    if resets(text)!=1 or resets(sql_text(tail))!=1:
+        raise ValueError("data reset position")
     return result
 def add_bytes(archive,name,data):
     if isinstance(data,str): data=data.encode()
@@ -151,6 +184,20 @@ if __name__=="__main__":
             try: gate("SELECT pg_catalog.set_config('cron.launch_active_jobs','on',false);","schema")
             except ValueError: pass
             else: raise AssertionError("unsafe setting accepted")
+            gate("ALTER ROLE anon SET statement_timeout TO '3s'; RESET ALL;","roles")
+            gate("ALTER ROLE authenticated SET statement_timeout TO 5000;","roles")
+            gate("SET session_replication_role=replica; RESET ALL;","data")
+            tests=[("ALTER ROLE ALL SET statement_timeout=1;","roles"),("ALTER ROLE anon SET session_replication_role=replica;","roles"),("ALTER ROLE anon SET statement_timeout='999999min';","roles"),("ALTER ROLE custom_role SET statement_timeout=1;","roles"),("RESET ALL; SET statement_timeout=0;","data"),("RESET ALL;","schema")]
+            for sql,phase in tests:
+                try: gate(sql,phase)
+                except ValueError: pass
+                else: raise AssertionError("unsafe session command accepted")
+            # Test the relative position of COPY versus RESET ALL.
+            fixture=b"COPY public.example (id) FROM stdin;\n1\n\\.\nRESET ALL;\n"
+            assert count_data(io.BytesIO(fixture))=={("public","example"):1}
+            try: count_data(io.BytesIO(b"RESET ALL;\nCOPY public.example (id) FROM stdin;\n1\n\\.\n"))
+            except ValueError: pass
+            else: raise AssertionError("reset before COPY accepted")
             print("Teste das travas de SQL aprovado.")
         elif not sys.argv[1:]: main()
         else: raise ValueError("argument")
