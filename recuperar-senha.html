@@ -50,7 +50,8 @@
  const client=supabase.createClient(window.MG_SB_URL,window.MG_SB_KEY,{auth:{detectSessionInUrl:true,flowType:'pkce'}});
  const requestView=document.getElementById('requestView'),passwordView=document.getElementById('passwordView');
  const requestStatus=document.getElementById('requestStatus'),passwordStatus=document.getElementById('passwordStatus');
- try{const savedEmail=sessionStorage.getItem('mg-recovery-email');if(savedEmail)document.getElementById('email').value=savedEmail;sessionStorage.removeItem('mg-recovery-email');}catch(_e){}\n const url=new URL(location.href), recoveryCallback=url.searchParams.has('code')||url.searchParams.get('type')==='recovery'||location.hash.includes('access_token=');
+ try{const savedEmail=sessionStorage.getItem('mg-recovery-email');if(savedEmail)document.getElementById('email').value=savedEmail;sessionStorage.removeItem('mg-recovery-email');}catch(_e){}
+ const url=new URL(location.href), recoveryCallback=url.searchParams.has('code')||url.searchParams.get('type')==='recovery'||location.hash.includes('access_token=');
  let captchaToken=null,challenge=null,requestBusy=false;
  const captchaTarget=document.getElementById('resetCaptcha');
  challenge=MGAuthChallenge.create({target:captchaTarget,sitekey:'0x4AAAAAAEz18CzViJsl3lHd',isActive:()=>!requestView.classList.contains('hidden'),onToken:value=>{captchaToken=value;}});
