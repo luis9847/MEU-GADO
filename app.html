@@ -1706,6 +1706,7 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <button class="side-link" onclick="showTermsOfUse()">▤ <span>Termos de Uso</span></button>
     <button class="side-link" data-v="lixeira" onclick="show('lixeira',this);loadTrash()">♲ <span>Lixeira</span><b id="trashCountBadge" class="news-new hidden">0</b></button>
     <button class="side-link" onclick="logout()">↪ <span>Sair</span></button>
+    <button class="side-link" onclick="logoutEverywhere()">↪ <span>Sair de todos os dispositivos</span></button>
   </div>
 </aside>
 <div class="mobile-nav-backdrop" onclick="mgCloseMobileNav()"></div>
@@ -6578,7 +6579,19 @@ async function saveProfile(){
   }
   alert('Dados atualizados com sucesso.');
 }
-async function logout(){try{localStorage.removeItem('mg_last_view')}catch(e){} await api('/api/logout',{method:'POST'});location.href='/'}
+async function logout(){try{localStorage.removeItem('mg_last_view')}
+ async function logoutEverywhere(){
+   if(!confirm('Isso encerrará sua conta em todos os dispositivos. Você precisará entrar novamente em cada um. Continuar?'))return;
+   if(!navigator.onLine){alert('Conecte este aparelho à internet para encerrar as sessões dos outros dispositivos.');return;}
+   try{
+     const {error}=await mgSb.auth.signOut({scope:'global'});
+     if(error)throw error;
+     try{localStorage.removeItem('mg_last_view')}catch(_e){}
+     location.href='/';
+   }catch(_error){
+     alert('Não foi possível encerrar as sessões em todos os dispositivos. Verifique a conexão e tente novamente.');
+   }
+ }catch(e){} await api('/api/logout',{method:'POST'});location.href='/'}
 refreshNewsBadge();
 restoreLastView();
 load().catch(err=>{
