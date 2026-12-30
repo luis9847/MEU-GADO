@@ -50,14 +50,14 @@ SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000006';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000006","role":"authenticated","aal":"aal1"}';
 
 \echo MG_CASE_CLAIM
-DO $ DECLARE result jsonb; BEGIN
+DO $$ DECLARE result jsonb; BEGIN
  SELECT public.team_claim_invitations() INTO result;
  IF (result->>'claimed')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'claim RPC'; END IF;
-END $;
+END $$;
 \echo MG_CASE_CLAIM_SCOPE
-DO $ BEGIN
+DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.farms WHERE id=101) OR EXISTS(SELECT 1 FROM public.farms WHERE id=202) THEN RAISE EXCEPTION 'claim scope'; END IF;
-END $;
+END $$;
 SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}';
 
@@ -68,14 +68,14 @@ END $$;
 SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000006';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000006","role":"authenticated","aal":"aal1"}';
 
-DO $ DECLARE result jsonb; BEGIN
+DO $$ DECLARE result jsonb; BEGIN
  SELECT public.team_claim_invitations() INTO result;
  IF (result->>'claimed')::int IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'revoked re-claim'; END IF;
-END $;
+END $$;
 \echo MG_CASE_REVOKE_SCOPE
-DO $ BEGIN
+DO $$ BEGIN
  IF EXISTS(SELECT 1 FROM public.animals) OR public.farm_archive_access(101) THEN RAISE EXCEPTION 'revocation not effective'; END IF;
-END $;
+END $$;
 SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000005';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated","aal":"aal1"}';
 
