@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#052f31">
+<title>Recuperar acesso | Meu Gado</title>
+<link rel="stylesheet" href="/auth-challenge.css?v=1">
+<style>
+:root{font-family:Figtree,Arial,sans-serif;color:#12243a;background:#f3f6fa}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}.card{width:min(100%,440px);padding:28px;background:#fff;border:1px solid #e2e8ef;border-radius:18px;box-shadow:0 14px 42px #052f3112}.brand{display:flex;align-items:center;gap:12px;margin-bottom:25px;color:#052f31;font-size:20px;font-weight:700}.brand img{width:42px;height:42px;object-fit:contain}h1{font-size:24px;margin:0 0 9px}p{line-height:1.55;color:#536477;margin:0 0 20px}label{display:block;font-size:14px;font-weight:600;margin:16px 0 7px}input{width:100%;min-height:46px;border:1px solid #bac8c1;border-radius:9px;padding:10px 12px;font:inherit}button{width:100%;min-height:46px;margin-top:16px;background:#108343;color:white;border:0;border-radius:9px;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.6;cursor:wait}.secondary{display:block;text-align:center;margin-top:18px;color:#0f6e37;text-decoration:none}.status{min-height:24px;margin-top:12px;font-size:14px;color:#173e2b}.status.error{color:#a12424}.hidden{display:none!important}.captcha-wrap{margin-top:14px}.note{font-size:13px;color:#647269;margin-top:12px}
+</style>
+<script src="/supabase.js"></script>
+<script>window.MG_SB_URL="https://eghqluvfvawiynzobaza.supabase.co";window.MG_SB_KEY="sb_publishable_HeFeOGNPzLBGM4ugAVjE5w_J6IcSuGY";</script>
+<script src="/auth-challenge.js?v=1" defer></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+</head>
+<body>
+<main class="card">
+<div class="brand"><img src="/meu-gado-logo.png" alt=""><span>Meu Gado</span></div>
+<section id="requestView">
+<h1>Recuperar senha</h1>
+<p>Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.</p>
+<form id="requestForm">
+<label for="email">E-mail</label>
+<input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+<div class="captcha-wrap"><div id="resetCaptcha"></div></div>
+<button id="sendButton" type="submit">Enviar link de recuperação</button>
+<div id="requestStatus" class="status" role="status" aria-live="polite"></div>
+</form>
+</section>
+<section id="passwordView" class="hidden">
+<h1>Definir nova senha</h1>
+<p>Escolha uma senha nova com pelo menos 12 caracteres. Depois, entre novamente no Meu Gado.</p>
+<form id="passwordForm">
+<label for="newPassword">Nova senha</label>
+<input id="newPassword" type="password" autocomplete="new-password" minlength="12" required>
+<label for="confirmPassword">Confirme a nova senha</label>
+<input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required>
+<button id="saveButton" type="submit">Atualizar senha</button>
+<div id="passwordStatus" class="status" role="status" aria-live="polite"></div>
+</form>
+</section>
+<a class="secondary" href="/app">Voltar ao Meu Gado</a>
+<p class="note">O link de recuperação expira conforme as configurações de autenticação da conta.</p>
+</main>
+<script>
+(function(){
+ 'use strict';
+ const client=supabase.createClient(window.MG_SB_URL,window.MG_SB_KEY,{auth:{detectSessionInUrl:true,flowType:'pkce'}});
+ const requestView=document.getElementById('requestView'),passwordView=document.getElementById('passwordView');
+ const requestStatus=document.getElementById('requestStatus'),passwordStatus=document.getElementById('passwordStatus');
+ const url=new URL(location.href), recoveryCallback=url.searchParams.has('code')||url.searchParams.get('type')==='recovery'||location.hash.includes('access_token=');
+ let captchaToken=null,challenge=null,requestBusy=false;
+ const captchaTarget=document.getElementById('resetCaptcha');
+ challenge=MGAuthChallenge.create({target:captchaTarget,sitekey:'0x4AAAAAAEz18CzViJsl3lHd',isActive:()=>!requestView.classList.contains('hidden'),onToken:value=>{captchaToken=value;}});
+ challenge.ensure();
+ function showPasswordForm(){requestView.classList.add('hidden');passwordView.classList.remove('hidden');}
+ function status(el,message,isError){el.textContent=message;el.classList.toggle('error',!!isError);}
+ async function inspectSession(){
+  const result=await client.auth.getSession();
+  if(!result.error&&result.data?.session&&recoveryCallback)showPasswordForm();
+ }
+ client.auth.onAuthStateChange((event,session)=>{
+  if(event==='PASSWORD_RECOVERY'&&session)showPasswordForm();
+ });
+ inspectSession().catch(()=>{});
+ document.getElementById('requestForm').addEventListener('submit',async event=>{
+  event.preventDefault();if(requestBusy)return;
+  const email=document.getElementById('email').value.trim();
+  if(!email){status(requestStatus,'Informe o e-mail da conta.',true);return;}
+  if(!captchaToken){challenge.ensure();status(requestStatus,'Conclua a verificação de segurança para continuar.',true);return;}
+  requestBusy=true;const button=document.getElementById('sendButton');button.disabled=true;
+  try{
+   const result=await client.auth.resetPasswordForEmail(email,{redirectTo:new URL('/recuperar-senha',location.origin).toString(),captchaToken});
+   if(result.error)throw result.error;
+   status(requestStatus,'Se o e-mail estiver cadastrado, você receberá as instruções para redefinir a senha.',false);
+  }catch(_error){
+   status(requestStatus,'Não foi possível enviar agora. Aguarde um pouco e tente novamente.',true);
+  }finally{
+   requestBusy=false;button.disabled=false;captchaToken=null;challenge.reset();
+  }
+ });
+ document.getElementById('passwordForm').addEventListener('submit',async event=>{
+  event.preventDefault();const password=document.getElementById('newPassword').value,confirm=document.getElementById('confirmPassword').value;
+  if(password.length<12){status(passwordStatus,'Use uma senha com pelo menos 12 caracteres.',true);return;}
+  if(password!==confirm){status(passwordStatus,'As senhas não coincidem.',true);return;}
+  const button=document.getElementById('saveButton');button.disabled=true;
+  try{
+   const result=await client.auth.updateUser({password});
+   if(result.error)throw result.error;
+   status(passwordStatus,'Senha atualizada. Encerrando as sessões abertas…',false);
+   const signedOut=await client.auth.signOut({scope:'global'});
+   if(signedOut.error)throw signedOut.error;
+   status(passwordStatus,'Senha atualizada. Entre novamente com sua nova senha.',false);
+   document.getElementById('passwordForm').reset();
+   history.replaceState(null,'',location.pathname);
+  }catch(_error){
+   status(passwordStatus,'Não foi possível atualizar a senha. Confira o link e tente novamente.',true);
+  }finally{button.disabled=false;}
+ });
+})();
+</script>
+</body>
+</html>
