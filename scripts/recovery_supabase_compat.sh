@@ -43,19 +43,22 @@ assert any(x in ("no-new-privileges","no-new-privileges:true") for x in h.get("S
 assert h["Memory"]>0 and h["PidsLimit"]>0
 '
 query() {
-  docker exec -e "PGPASSWORD=$password" "$db" psql -X -w -qAt -h 127.0.0.1 -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -c "$1"
+  docker exec -e "PGPASSWORD=$password" "$db" psql -X -w -qAt -h /var/run/postgresql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -c "$1"
 }
 ready=false
 for attempt in $(seq 1 120); do
-  if docker exec "$db" sh -c 'test "$(cat /proc/1/comm)" = postgres && pg_isready -q -U supabase_admin -h 127.0.0.1 -d postgres' &&
-     [[ "$(query "SELECT to_regprocedure('auth.uid()') IS NOT NULL" 2>/dev/null || true)" == t ]]; then
+  if docker exec "$db" pg_isready -q -U supabase_admin -h /var/run/postgresql -d postgres &&
+     [[ "$(query "SELECT to_regprocedure('auth.uid()') IS NOT NULL AND current_setting('listen_addresses')='127.0.0.1'" 2>/dev/null || true)" == t ]]; then
     ready=true; break
   fi
   sleep 1
 done
 if [[ "$ready" != true ]]; then
   echo "Inicialização Supabase não concluída." >&2
-  docker logs "$db" 2>&1 | sed "s/$password/[senha fictícia ocultada]/g" | grep -Ei 'error|fatal|panic|permission denied|could not|failed|no such' | tail -n 12 || true
+  docker inspect "$db" --format 'Estado: {{.State.Status}} / saída {{.State.ExitCode}}' || true
+  docker exec "$db" pg_isready -U supabase_admin -h /var/run/postgresql -d postgres || true
+  query "SELECT current_user, current_setting('listen_addresses'), to_regprocedure('auth.uid()') IS NOT NULL" 2>&1 | sed "s/$password/[senha fictícia ocultada]/g" || true
+  docker logs "$db" 2>&1 | sed "s/$password/[senha fictícia ocultada]/g" | grep -Ei 'FATAL:|ERROR:|PANIC:|permission denied|could not|failed|no such' | tail -n 12 || true
   exit 1
 fi
 [[ "$(query "SELECT current_setting('server_version_num')::int / 10000")" == 17 ]]
