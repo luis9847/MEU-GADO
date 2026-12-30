@@ -22,3 +22,7 @@ Referências oficiais:
 - https://supabase.com/docs/guides/platform/ssl-enforcement
 
 Nenhuma alteração ao banco oficial, ao banco de testes, à main ou ao backup diário nesta etapa.
+
+## Resultado da inspeção em 30/12/2026
+
+Execução [52736098359](https://github.com/luis9847/MEU-GADO/actions/runs/52736098359) aprovada. Três testes fictícios aprovados. Blocos COPY com linhas em public, auth e outros schemas; storage apresentou blocos vazios; vault não identificado. Indicadores de extensões, funções/triggers, RLS, roles/privilégios e possíveis referências externas presentes. Nenhum indicador de programa/foreign ou metacomando psql inesperado detectado; isso não prova ausência. Nenhum dado, SQL ou contagem individual de clientes divulgado. Próxima ação: preparar e verificar a instância descartável com dados sintéticos antes de autorizar importação real.
