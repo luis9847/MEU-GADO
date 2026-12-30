@@ -1,5 +1,6 @@
 """Read-only structural audit of encrypted PostgreSQL dumps. No SQL execution."""
 import os
+import json
 import re
 import sys
 import tarfile
@@ -46,7 +47,9 @@ def relation(r):
 def enumname(x):
     return getattr(x, "name", str(x))
 
-def classify(statements, counts, tables, references, flags):
+def classify(statements, counts, tables, references, flags, known=None):
+    if known is None:
+        known = set()
     for raw in statements:
         n = raw.stmt
         name = type(n).__name__
@@ -73,6 +76,12 @@ def classify(statements, counts, tables, references, flags):
                 elif isinstance(c, ast.ColumnDef):
                     for v in c.constraints or ():
                         constraint(v, references, counts)
+        elif isinstance(n, ast.ViewStmt):
+            known.add(relation(n.view))
+        elif isinstance(n, ast.CreateSeqStmt):
+            known.add(relation(n.sequence))
+        elif isinstance(n, ast.CreateTableAsStmt):
+            known.add(relation(n.into.rel))
         elif isinstance(n, ast.AlterTableStmt):
             key = relation(n.relation)
             references.append(("alter_table", key))
@@ -155,19 +164,20 @@ def inspect_data(stream, flags):
     allowed_data_sql(sql_text(other), flags)
     return headers
 
-def inspect(path):
+def inspect(path, fixture):
     verify_tar(path)
     counts = Counter()
     flags = set()
     tables = {}
     refs = []
+    known = set()
     with tarfile.open(path, "r:gz") as a:
         for file in ("roles.sql", "schema.sql"):
             with a.extractfile(file) as stream:
                 text = sql_text(stream.read().decode("utf-8").splitlines(keepends=True))
                 if EXTERNAL.search(text):
                     flags.add("external_indicator")
-                classify(parse_sql(text), counts, tables, refs, flags)
+                classify(parse_sql(text), counts, tables, refs, flags, known)
         with a.extractfile("data.sql") as stream:
             headers = inspect_data(stream, flags)
     missing = Counter()
@@ -177,15 +187,25 @@ def inspect(path):
                 missing["copy_columns"] += 1
         elif key[0] in MANAGED:
             missing["managed_copy"] += 1
+            if key not in fixture:
+                missing["managed_copy_target_missing"] += 1
+                group = key[0] if key[0] in MANAGED else "other"
+                missing["managed_missing_group_" + group] += 1
+            elif not cols <= fixture[key]:
+                missing["managed_copy_columns_missing"] += 1
         else:
             missing["undefined_copy"] += 1
     for kind, key in refs:
-        if key in tables:
+        if key in tables or key in known:
             continue
         if key and key[0] in MANAGED:
             missing["managed_reference"] += 1
+            if key not in fixture:
+                missing["managed_reference_target_missing"] += 1
         else:
             missing["undefined_reference"] += 1
+            group = "unqualified" if key and not key[0] else "public" if key and key[0] == "public" else "other"
+            missing["unresolved_" + kind + "_" + group] += 1
     return counts, flags, tables, headers, missing
 
 def selftest():
@@ -221,7 +241,10 @@ def run(folder):
             capture_output=True, timeout=180)
         if done.returncode:
             raise ValueError("decryption failed")
-        counts, flags, tables, headers, missing = inspect(plain)
+        with open("/fixture/catalog.json", encoding="utf-8") as f:
+            catalog = json.load(f)
+        fixture = {(schema,table):set(cols) for schema,table,cols in catalog}
+        counts, flags, tables, headers, missing = inspect(plain, fixture)
     print("Checksum, descriptografia e parser PostgreSQL 17: concluídos.")
     print("Objetos estruturais (não são registros):")
     for label, val in [
@@ -234,13 +257,16 @@ def run(folder):
         ("extensões", counts["CreateExtensionStmt"]), ("roles declaradas", counts["CreateRoleStmt"]),
     ]:
         print(f"{label}: {val}")
-    for key in ("copy_columns","managed_copy","undefined_copy","managed_reference","undefined_reference"):
+    for key in ("copy_columns","managed_copy","undefined_copy","managed_reference","undefined_reference", "managed_copy_target_missing","managed_copy_columns_missing","managed_reference_target_missing"):
         print(f"Verificação {key}: {missing[key]}")
+    for key in sorted(missing):
+        if key.startswith(("unresolved_","managed_missing_group_")):
+            print(f"Categoria {key}: {missing[key]}")
     for flag in ("external_indicator","sensitive_top_level","ambiguous_table","inheritance_or_partition",
                  "rls_relaxation","trigger_disable","data_security_setting","unexpected_data_sql","copy_field_width"):
         print(f"Indicador {flag}: {'presente' if flag in flags else 'não identificado'}")
     print("Análise sintática e referências parciais; sem execução SQL, sem validação semântica ou contagem de clientes.")
-    if missing["copy_columns"] or missing["undefined_copy"] or missing["undefined_reference"] or flags & {
+    if missing["copy_columns"] or missing["undefined_copy"] or missing["undefined_reference"] or missing["managed_copy_target_missing"] or missing["managed_copy_columns_missing"] or missing["managed_reference_target_missing"] or flags & {
         "sensitive_top_level","ambiguous_table","unexpected_data_sql","copy_field_width"}:
         print("PENDÊNCIA: revisão privada obrigatória antes de restaurar.")
     print("Arquivo descriptografado descartado.")

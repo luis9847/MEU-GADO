@@ -30,6 +30,23 @@ jobs:
           docker build -t mg-static-audit:local "$dir"
           rm -rf "$dir"
           docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 512m --pids-limit 64 mg-static-audit:local --selftest
+      - name: Gerar catálogo da base oficial fictícia
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mg-public-fixture"
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('scripts/recovery_supabase_services.sh').read_text()
+          marker = '# Compare column names'
+          assert src.count(marker) == 1
+          query = """SELECT COALESCE(json_agg(json_build_array(schema_name,table_name,columns) ORDER BY schema_name,table_name),'[]'::json) FROM (SELECT n.nspname AS schema_name,c.relname AS table_name,json_agg(a.attname ORDER BY a.attname) AS columns FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped WHERE c.relkind IN ('r','p','v','m','S') GROUP BY n.nspname,c.relname) s;"""
+          block = 'query "' + query + '" > "$RUNNER_TEMP/mg-public-fixture/catalog.json"\n'
+          Path('/tmp/mg-public-fixture.sh').write_text(src.replace(marker,block+marker))
+          PY
+          bash /tmp/mg-public-fixture.sh
+          test -s "$RUNNER_TEMP/mg-public-fixture/catalog.json"
+          chmod a+r "$RUNNER_TEMP/mg-public-fixture/catalog.json"
       - name: Validar origem e baixar apenas artefato criptografado
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,9 +61,9 @@ jobs:
           BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
         run: |
           set -euo pipefail
-          docker run --rm --name mg-static-audit --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=600m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --mount "type=bind,source=$RUNNER_TEMP/mg-encrypted-backup,target=/input,readonly" -e BACKUP_ENCRYPTION_PASSWORD mg-static-audit:local /input
+          docker run --rm --name mg-static-audit --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=600m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --mount "type=bind,source=$RUNNER_TEMP/mg-encrypted-backup,target=/input,readonly" --mount "type=bind,source=$RUNNER_TEMP/mg-public-fixture,target=/fixture,readonly" -e BACKUP_ENCRYPTION_PASSWORD mg-static-audit:local /input
       - name: Descartar anexos temporários
         if: always()
         run: |
           docker rm -f -v mg-static-audit 2>/dev/null || true
-          rm -rf "$RUNNER_TEMP/mg-encrypted-backup"
+          rm -rf "$RUNNER_TEMP/mg-encrypted-backup" "$RUNNER_TEMP/mg-public-fixture" /tmp/mg-public-fixture.sh
