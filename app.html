@@ -1059,6 +1059,57 @@ let mgTestLoginPromise=null;
 let mgTestLoginResolve=null;
 let mgTestCaptchaToken=null;
 let mgTestCaptchaController=null;
+let mgTestMfaFactorId=null,mgTestMfaChallengeId=null,mgTestMfaResolve=null,mgTestMfaReject=null,mgTestMfaPromise=null;
+function mgTestMfaView(show){
+ const form=document.querySelector('#mgTestLoginGate .mg-test-login-card'),panel=document.getElementById('mgTestMfaPanel');
+ if(!form||!panel)return;
+ panel.hidden=!show;
+ for(const child of form.children){if(child===panel||child.classList.contains('mg-test-login-brand'))continue;child.hidden=show;}
+}
+async function mgTestRequireMfa(session){
+ if(mgTestMfaPromise)return mgTestMfaPromise;
+ mgTestMfaPromise=(async()=>{
+  const assurance=await mgSb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(assurance.error)throw assurance.error;
+  if(assurance.data?.currentLevel==='aal2'||assurance.data?.nextLevel!=='aal2')return session;
+  const factors=await mgSb.auth.mfa.listFactors();
+  if(factors.error)throw factors.error;
+  const factor=(factors.data?.totp||[]).find(item=>item.status==='verified');
+  if(!factor)throw new Error('Sua conta exige verificação adicional, mas não há um autenticador TOTP verificado disponível.');
+  const challenge=await mgSb.auth.mfa.challenge({factorId:factor.id});
+  if(challenge.error)throw challenge.error;
+  mgTestMfaFactorId=factor.id;mgTestMfaChallengeId=challenge.data.id;
+  document.getElementById('mgTestLoginGate')?.classList.add('show');mgTestMfaView(true);
+  const input=document.getElementById('mgTestMfaCode');if(input){input.value='';input.focus();}
+  return new Promise((resolve,reject)=>{mgTestMfaResolve=resolve;mgTestMfaReject=reject;});
+ })();
+ try{return await mgTestMfaPromise;}finally{mgTestMfaPromise=null;}
+}
+async function mgTestVerifyMfa(){
+ const input=document.getElementById('mgTestMfaCode'),error=document.getElementById('mgTestMfaError'),button=document.getElementById('mgTestMfaVerifyBtn');
+ const code=(input?.value||'').replace(/\s/g,'');
+ if(error)error.textContent='';
+ if(!/^\d{6}$/.test(code)){if(error)error.textContent='Informe o código de 6 dígitos do aplicativo.';return;}
+ button.disabled=true;button.textContent='Verificando...';
+ try{
+  const result=await mgSb.auth.mfa.verify({factorId:mgTestMfaFactorId,challengeId:mgTestMfaChallengeId,code});
+  if(result.error)throw result.error;
+  let session=result.data?.session;
+  if(!session){const current=await mgSb.auth.getSession();if(current.error)throw current.error;session=current.data?.session;}
+  if(!session?.user)throw new Error('A sessão autenticada não foi retornada.');
+  const resolve=mgTestMfaResolve;mgTestMfaResolve=null;mgTestMfaReject=null;mgTestMfaFactorId=null;mgTestMfaChallengeId=null;
+  resolve?.(session);
+ }catch(_error){if(error)error.textContent='Código inválido ou expirado. Confira o código e tente novamente.';}
+ finally{button.disabled=false;button.textContent='Verificar e continuar';}
+}
+async function mgTestCancelMfa(){
+ const reject=mgTestMfaReject;mgTestMfaResolve=null;mgTestMfaReject=null;mgTestMfaFactorId=null;mgTestMfaChallengeId=null;mgTestLoginPromise=null;mgTestLoginResolve=null;
+ try{await mgSb.auth.signOut({scope:'local'});}catch(_error){}
+ mgTestMfaView(false);
+ const error=document.getElementById('mgTestLoginError');if(error)error.textContent='Verificação cancelada. Entre novamente para continuar.';
+ reject?.(new Error('Verificação adicional cancelada.'));
+}
+
 function mgTestRenderCaptcha(){
  const target=document.getElementById('mgTestTurnstile');
  if(!target||!document.getElementById('mgTestLoginGate')?.classList.contains('show'))return;
@@ -1100,7 +1151,6 @@ async function mgTestDoLogin(){
     if(r.error)throw r.error;
     const session=r.data?.session;
     if(!session)throw new Error('A sessão não foi criada. Tente novamente.');
-    document.getElementById('mgTestLoginGate')?.classList.remove('show');
     if(mgTestLoginResolve){
       const resolve=mgTestLoginResolve;
       mgTestLoginResolve=null;
@@ -1608,7 +1658,17 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <div id="mgTestLoginError" class="mg-test-login-error"></div>
     <button id="mgTestLoginBtn" class="mg-test-login-btn" type="submit">Entrar no Meu Gado</button>
     <button class="mg-test-login-home" type="button" onclick="location.href='/'">Voltar à página inicial</button>
-  </form>
+  <div id="mgTestMfaPanel" hidden style="margin-top:14px">
+      <h3>Confirme sua identidade</h3>
+      <p>Digite o código de 6 dígitos do seu aplicativo autenticador.</p>
+      <label class="mg-test-login-field">Código de verificação
+        <input id="mgTestMfaCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000">
+      </label>
+      <div id="mgTestMfaError" class="mg-test-login-error" role="status" aria-live="polite"></div>
+      <button id="mgTestMfaVerifyBtn" class="mg-test-login-btn" type="button" onclick="mgTestVerifyMfa()">Verificar e continuar</button>
+      <button class="mg-test-login-home" type="button" onclick="mgTestCancelMfa()">Cancelar e sair</button>
+    </div>
+</form>
 </div>
 <div class="layout">
 <aside class="side">
@@ -3152,6 +3212,18 @@ async function mgSession(){
    session=rs?.data?.session||null;
    if(session)break;
    await new Promise(r=>setTimeout(r,180));
+ }
+ if(!session) session=await mgEnsureTestSession();
+ if(!session?.user) throw new Error('Não foi possível iniciar a sessão.');
+ session=await mgTestRequireMfa(session);
+ if(!session?.user) throw new Error('Não foi possível concluir a autenticação.');
+ document.getElementById('mgTestLoginGate')?.classList.remove('show');
+ mgUser=session.user;
+ if(!mgInvitationsClaimed){
+   mgInvitationsClaimed=true;
+   try{await mgSb.rpc('team_claim_invitations')}catch(_e){}
+ }
+ return mgUser
  }
  if(!session) session=await mgEnsureTestSession();
  if(!session?.user) throw new Error('Não foi possível iniciar a sessão.');
