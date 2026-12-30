@@ -1727,7 +1727,8 @@ html body .modalbox{border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3)}
     <button class="side-link" data-v="ajuda" onclick="show('ajuda',this)">? <span>Ajuda</span></button>
     <button class="side-link" onclick="showTermsOfUse()">▤ <span>Termos de Uso</span></button>
     <button class="side-link" data-v="lixeira" onclick="show('lixeira',this);loadTrash()">♲ <span>Lixeira</span><b id="trashCountBadge" class="news-new hidden">0</b></button>
-    <button class="side-link" onclick="mgOpenSecuritySettings()">♙ <span>Segurança da conta</span></button>\r\n    <button class="side-link" onclick="logout()">↪ <span>Sair</span></button>
+    <button class="side-link" onclick="mgOpenSecuritySettings()">♙ <span>Segurança da conta</span></button>
+    <button class="side-link" onclick="logout()">↪ <span>Sair</span></button>
     <button class="side-link" onclick="logoutEverywhere()">↪ <span>Sair de todos os dispositivos</span></button>
   </div>
 </aside>
@@ -6650,8 +6651,8 @@ async function mgStartMfaEnrollment(){
 }
 async function mgVerifyMfaEnrollment(){
  const input=document.getElementById('mgMfaEnrollCode'),button=document.getElementById('mgMfaVerifyEnrollButton'),error=document.getElementById('mgMfaEnrollError');
- const code=(input.value||'').replace(/\\s/g,'');if(error)error.textContent='';
- if(!/^\\d{6}$/.test(code)){if(error)error.textContent='Informe o código de 6 dígitos.';return;}
+ const code=(input.value||'').replace(/\s/g,'');if(error)error.textContent='';
+ if(!/^\d{6}$/.test(code)){if(error)error.textContent='Informe o código de 6 dígitos.';return;}
  if(!mgMfaPendingFactorId||!mgMfaChallengeId){if(error)error.textContent='Reinicie a configuração do autenticador.';return;}
  button.disabled=true;
  try{
