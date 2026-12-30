@@ -1097,6 +1097,7 @@ async function mgTestVerifyMfa(){
   let session=result.data?.session;
   if(!session){const current=await mgSb.auth.getSession();if(current.error)throw current.error;session=current.data?.session;}
   if(!session?.user)throw new Error('A sessão autenticada não foi retornada.');
+  mgTestMfaView(false);
   const resolve=mgTestMfaResolve;mgTestMfaResolve=null;mgTestMfaReject=null;mgTestMfaFactorId=null;mgTestMfaChallengeId=null;
   resolve?.(session);
  }catch(_error){if(error)error.textContent='Código inválido ou expirado. Confira o código e tente novamente.';}
