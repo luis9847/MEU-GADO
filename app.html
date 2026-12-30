@@ -3668,8 +3668,15 @@ async function mgOfflineAll(store){
  const db=await mgOfflineDb();
  return new Promise((resolve,reject)=>{const r=db.transaction(store,'readonly').objectStore(store).getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error)});
 }
-function mgOfflineUserKey(){return mgUser?.id||mgUser?.email||'sessao-atual'}
-function mgOfflineResponseKey(path){return mgOfflineUserKey()+'::'+path}
+function mgOfflineUserKey(){return mgUser?.id||null}
+function mgOfflineResponseKey(path){
+ const userKey=mgOfflineUserKey();
+ if(!userKey)throw new Error('Entre na sua conta para acessar os dados offline.');
+ const normalized=String(path||'');
+ if(normalized==='/api/me')return userKey+'::'+normalized;
+ if(!mgFarm?.id)throw new Error('A fazenda não foi validada neste aparelho. Conecte-se para continuar.');
+ return userKey+'::farm:'+String(mgFarm.id)+'::'+normalized;
+}
 function mgOfflineId(){return Date.now().toString(36)+'-'+crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}
 function mgIsNetworkError(e){return !navigator.onLine||/fetch|network|failed|offline|connection|load/i.test(String(e?.message||e||''))}
 
@@ -3684,7 +3691,10 @@ async function mgReadCachedResponse(path){
 }
 async function mgQueueMutation(path,opt){
  if(path==='/api/logout')throw new Error('Para sair da conta, conecte o aparelho à internet.');
- const item={id:mgOfflineId(),userKey:mgOfflineUserKey(),path,method:(opt.method||'POST').toUpperCase(),body:opt.body||null,createdAt:new Date().toISOString(),attempts:0};
+ await mgSession();
+ const farm=await mgGetFarm();
+ if(!mgUser?.id||!farm?.id)throw new Error('Não foi possível validar sua conta e fazenda. Conecte-se antes de salvar lançamentos offline.');
+ const item={id:mgOfflineId(),userKey:mgOfflineUserKey(),farmId:String(farm.id),status:'pending',path,method:(opt.method||'POST').toUpperCase(),body:opt.body||null,createdAt:new Date().toISOString(),attempts:0};
  await mgOfflinePut(MG_OFFLINE_QUEUE,item);
  await mgOfflinePut(MG_OFFLINE_LOG,{...item,status:'pending',updatedAt:item.createdAt});
  await mgUpdateConnectionUi();
@@ -3705,15 +3715,15 @@ async function api(path,opt={}){
  }catch(error){window.MGDiagnostics?.record('api',path,(opt.method||'GET').toUpperCase(),error);throw error;}
 }
 
-async function mgPendingForUser(){return (await mgOfflineAll(MG_OFFLINE_QUEUE)).filter(x=>x.userKey===mgOfflineUserKey()).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)))}
+async function mgPendingForUser(){const userKey=mgOfflineUserKey();if(!userKey)return [];return (await mgOfflineAll(MG_OFFLINE_QUEUE)).filter(x=>x.userKey===userKey&&x.status!=='needs_review').sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)))}
 function mgSyncItemLabel(path){if(/weighings/.test(path))return 'Pesagem';if(/nutrition/.test(path))return 'Alimentação';if(/health/.test(path))return 'Saúde';if(/reproduction/.test(path))return 'Reprodução';if(/expenses/.test(path))return 'Gasto';if(/lots/.test(path))return 'Lote';if(/animals/.test(path))return 'Animal';return 'Lançamento'}
 async function mgSyncLog(item,status,error=''){try{await mgOfflinePut(MG_OFFLINE_LOG,{...item,status,lastError:error||'',updatedAt:new Date().toISOString()})}catch(e){console.warn('Histórico de sincronização:',e)}}
 async function openSyncCenter(){
- const pending=await mgPendingForUser();let logs=[];try{logs=(await mgOfflineAll(MG_OFFLINE_LOG)).filter(x=>x.userKey===mgOfflineUserKey())}catch(e){}
- const merged=new Map(logs.map(x=>[x.id,x]));pending.forEach(x=>merged.set(x.id,{...x,status:'pending',updatedAt:x.createdAt}));
+ const userKey=mgOfflineUserKey();const queue=userKey?(await mgOfflineAll(MG_OFFLINE_QUEUE)).filter(x=>x.userKey===userKey):[];const pending=queue.filter(x=>x.status!=='needs_review');let logs=[];try{logs=(await mgOfflineAll(MG_OFFLINE_LOG)).filter(x=>x.userKey===userKey)}catch(e){}
+ const merged=new Map(logs.map(x=>[x.id,x]));queue.forEach(x=>merged.set(x.id,{...x,status:x.status||'pending',updatedAt:x.updatedAt||x.createdAt}));
  const rows=[...merged.values()].sort((a,b)=>String(b.updatedAt||b.createdAt).localeCompare(String(a.updatedAt||a.createdAt))).slice(0,30);
- const success=rows.filter(x=>x.status==='success').length,errors=rows.filter(x=>x.status==='error').length;
- const body=document.getElementById('syncCenterBody');body.innerHTML=`<div class="mg-sync-summary"><div class="mg-sync-kpi"><small>Pendentes</small><b>${pending.length}</b></div><div class="mg-sync-kpi"><small>Sincronizados recentes</small><b>${success}</b></div><div class="mg-sync-kpi"><small>Precisam de revisão</small><b>${errors}</b></div></div><div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn primary" onclick="mgSyncOfflineQueue().then(openSyncCenter)" ${!navigator.onLine||!pending.length?'disabled':''}>Sincronizar tudo</button></div><div class="mg-sync-list">${rows.length?rows.map(x=>`<div class="mg-sync-row"><div><b>${mgSyncItemLabel(x.path)}</b><small>${new Date(x.createdAt).toLocaleString('pt-BR')}${x.lastError?` · ${mgAlertEscape(x.lastError)}`:''}</small></div><span class="mg-sync-status ${x.status}">${x.status==='success'?'Sincronizado':x.status==='error'?'Revisar':'Pendente'}</span></div>`).join(''):'<div class="empty">Nenhum lançamento offline registrado neste aparelho.</div>'}</div>`;openModal('syncCenterModal');
+ const success=rows.filter(x=>x.status==='success').length,errors=rows.filter(x=>x.status==='error'||x.status==='needs_review').length;
+ const body=document.getElementById('syncCenterBody');body.innerHTML=`<div class="mg-sync-summary"><div class="mg-sync-kpi"><small>Pendentes</small><b>${pending.length}</b></div><div class="mg-sync-kpi"><small>Sincronizados recentes</small><b>${success}</b></div><div class="mg-sync-kpi"><small>Precisam de revisão</small><b>${errors}</b></div></div><div style="display:flex;gap:8px;margin-bottom:12px"><button class="btn primary" onclick="mgSyncOfflineQueue().then(openSyncCenter)" ${!navigator.onLine||!pending.length?'disabled':''}>Sincronizar tudo</button></div><div class="mg-sync-list">${rows.length?rows.map(x=>`<div class="mg-sync-row"><div><b>${mgSyncItemLabel(x.path)}</b><small>${new Date(x.createdAt).toLocaleString('pt-BR')}${x.lastError?` · ${mgAlertEscape(x.lastError)}`:''}</small></div><span class="mg-sync-status ${x.status}">${x.status==='success'?'Sincronizado':x.status==='needs_review'?'Revisão necessária':x.status==='error'?'Revisar':'Pendente'}</span></div>`).join(''):'<div class="empty">Nenhum lançamento offline registrado neste aparelho.</div>'}</div>`;openModal('syncCenterModal');
 }
 function mgQueuedWeightPayloads(item){
  try{
@@ -3736,7 +3746,17 @@ async function mgWeightMutationAlreadySaved(item){
 }
 async function mgSyncOfflineQueue(){
  if(mgOfflineSyncing||!navigator.onLine)return;
- const pending=await mgPendingForUser();
+ await mgSession();
+ const farm=await mgGetFarm();
+ if(!mgUser?.id||!farm?.id)throw new Error('Não foi possível validar a fazenda. A fila offline foi mantida sem sincronizar.');
+ const userKey=mgOfflineUserKey(),queue=(await mgOfflineAll(MG_OFFLINE_QUEUE)).filter(x=>x.userKey===userKey&&x.status!=='needs_review');
+ for(const item of queue){
+  if(!item.farmId||String(item.farmId)!==String(farm.id)){
+   item.status='needs_review';item.lastError='Fazenda de origem não corresponde à fazenda ativa. O lançamento foi mantido no aparelho e não foi enviado.';
+   item.updatedAt=new Date().toISOString();await mgOfflinePut(MG_OFFLINE_QUEUE,item);await mgSyncLog(item,'needs_review',item.lastError);
+  }
+ }
+ const pending=queue.filter(x=>x.farmId&&String(x.farmId)===String(farm.id));
  if(!pending.length){await mgUpdateConnectionUi();return}
  mgOfflineSyncing=true;await mgUpdateConnectionUi();
  let sent=0,failed=0,lastFailure='';
@@ -8245,7 +8265,16 @@ async function mgUpdateConnectionUi(){
  pendingText.textContent=count?count+' lançamento(s) pendente(s)':'';
  syncBtn.disabled=!navigator.onLine||!count||mgOfflineSyncing;
 }
-window.addEventListener('online',async()=>{mgOfflineToast('Internet disponível. Iniciando sincronização…','online');await mgUpdateConnectionUi();await mgSyncOfflineQueue()});
+window.addEventListener('online',async()=>{
+ mgOfflineToast('Internet disponível. Validando a fazenda antes da sincronização…','online');
+ await mgUpdateConnectionUi();
+ const previousFarmId=mgFarm?.id?String(mgFarm.id):null;mgFarm=null;
+ try{
+  const currentFarm=await mgGetFarm();
+  if(previousFarmId&&String(currentFarm.id)!==previousFarmId)mgOfflineToast('A fazenda ativa mudou. Lançamentos da fazenda anterior foram mantidos para revisão.','pending');
+  await mgSyncOfflineQueue();
+ }catch(e){mgOfflineToast('A fazenda não pôde ser validada. A fila foi mantida sem sincronizar.','error');console.warn('Validação offline:',e)}
+});
 window.addEventListener('offline',()=>{mgUpdateConnectionUi();mgOfflineToast('Sem internet. Seus próximos lançamentos serão guardados neste aparelho.','pending')});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();mgInstallPrompt=e;const b=document.getElementById('mgInstallBtn');if(b)b.hidden=false});
 document.getElementById('mgInstallBtn')?.addEventListener('click',async()=>{if(!mgInstallPrompt)return;mgInstallPrompt.prompt();await mgInstallPrompt.userChoice;mgInstallPrompt=null;document.getElementById('mgInstallBtn').hidden=true});
