@@ -1,0 +1,86 @@
+name: Validate farm MFA RLS
+
+on:
+  push:
+    branches:
+      - seguranca/auth-recuperacao-20261230
+    paths:
+      - .github/workflows/mfa-guard-validation.yml
+      - supabase/migrations/**/mfa_guard_farm_data.sql
+      - supabase/tests/mfa_guard_fixture.sql
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-policy-check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: mg_mfa_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mg_mfa_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mg_mfa_test
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+
+      - name: Prepare isolated PostgreSQL fixture
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/mfa_guard_fixture.sql
+
+      - name: Apply MFA RLS migration to temporary PostgreSQL
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261230193000_mfa_guard_farm_data.sql
+
+      - name: Verify policy coverage and access behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          policy_count="$(psql "$DATABASE_URL" -X -Atq -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_policies WHERE schemaname = 'public' AND policyname = 'mg_mfa_aal2_guard' AND permissive = 'RESTRICTIVE'")"
+          if [[ "$policy_count" != "24" ]]; then
+            echo "Expected 24 restrictive MFA policies, got $policy_count"
+            exit 1
+          fi
+
+          select_count() {
+            local user_id="$1"
+            local aal="$2"
+            psql "$DATABASE_URL" -X -Atq -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '$user_id'; SET request.jwt.claims = '{\"sub\":\"$user_id\",\"aal\":\"$aal\"}'; SELECT count(*) FROM public.animals"
+          }
+
+          assert_count() {
+            local user_id="$1"
+            local aal="$2"
+            local expected="$3"
+            local actual
+            actual="$(select_count "$user_id" "$aal")"
+            if [[ "$actual" != "$expected" ]]; then
+              echo "Unexpected SELECT count for aal=$aal: expected $expected, got $actual"
+              exit 1
+            fi
+          }
+
+          assert_count 11111111-1111-4111-8111-111111111111 aal1 1
+          assert_count 22222222-2222-4222-8222-222222222222 aal1 0
+          assert_count 22222222-2222-4222-8222-222222222222 aal2 1
+
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111'; SET request.jwt.claims = '{\"sub\":\"11111111-1111-4111-8111-111111111111\",\"aal\":\"aal1\"}'; INSERT INTO public.animals (id, farm_id) VALUES (10, 1)"
+
+          if psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222'; SET request.jwt.claims = '{\"sub\":\"22222222-2222-4222-8222-222222222222\",\"aal\":\"aal1\"}'; INSERT INTO public.animals (id, farm_id) VALUES (11, 1)" >/dev/null 2>&1; then
+            echo "AAL1 write unexpectedly succeeded for a user with verified MFA"
+            exit 1
+          fi
+
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222'; SET request.jwt.claims = '{\"sub\":\"22222222-2222-4222-8222-222222222222\",\"aal\":\"aal2\"}'; INSERT INTO public.animals (id, farm_id) VALUES (12, 1)"
+
+          echo "PASS: 24 restrictive policies; AAL1 allowed without MFA; enrolled AAL1 denied; AAL2 allowed."
