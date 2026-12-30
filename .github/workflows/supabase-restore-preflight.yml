@@ -3,7 +3,7 @@ name: Validar recuperação do Meu Gado (somente leitura)
 on:
   push:
     branches: ['seguranca/preflight-reteste-20261229']
-    paths: ['.github/workflows/supabase-restore-preflight.yml']
+    paths: ['scripts/certs/supabase-prod-ca-2021.crt']
   workflow_dispatch:
     inputs:
       backup_run_id:

@@ -15,6 +15,8 @@ TEST_REF = "aclnxiopmlaolvnwqjce"
 PROD_REF = "eghqluvfvawiynzobaza"
 MAX_BYTES = 512 * 1024 * 1024
 MEMBERS = {"roles.sql", "schema.sql", "data.sql"}
+SUPABASE_CA = Path(__file__).resolve().parent / "certs" / "supabase-prod-ca-2021.crt"
+SUPABASE_CA_SHA256 = "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
 
 
 class TargetError(ValueError):
@@ -44,7 +46,7 @@ def target_parameters(uri, confirmation):
     return {"PGHOST": u.hostname, "PGPORT": "5432",
             "PGUSER": u.username, "PGPASSWORD": unquote(u.password),
             "PGDATABASE": "postgres", "PGSSLMODE": "verify-full",
-            "PGSSLROOTCERT": "/etc/ssl/certs/ca-certificates.crt",
+            "PGSSLROOTCERT": str(SUPABASE_CA),
             "PGCONNECT_TIMEOUT": "10", "PGGSSENCMODE": "disable", "LC_ALL": "C"}
 
 
@@ -126,7 +128,17 @@ def connection_failure(stderr):
     return "Conexão TLS ou consulta de testes falhou (erro não classificado)."
 
 
+def verify_ca(path):
+    try:
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        raise TargetError("Certificado CA oficial ausente.") from None
+    if not hmac.compare_digest(actual, SUPABASE_CA_SHA256):
+        raise TargetError("Integridade do certificado CA oficial não confere.")
+
+
 def check_target(params):
+    verify_ca(Path(params["PGSSLROOTCERT"]))
     sql = """SELECT json_build_object(
         'version', current_setting('server_version_num')::int,
         'read_only', current_setting('transaction_read_only'),
