@@ -1,6 +1,12 @@
 -- Temporary PostgreSQL-only fixture for farm tenant isolation validation.
 -- Synthetic identities and records; never connects to Supabase.
-CREATE ROLE authenticated NOLOGIN;
+DO $role$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    CREATE ROLE authenticated NOLOGIN;
+  END IF;
+END
+$role$;
 CREATE SCHEMA auth;
 
 CREATE FUNCTION auth.uid()
