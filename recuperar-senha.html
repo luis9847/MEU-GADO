@@ -90,9 +90,13 @@
    const result=await client.auth.updateUser({password});
    if(result.error)throw result.error;
    status(passwordStatus,'Senha atualizada. Encerrando as sessões abertas…',false);
-   const signedOut=await client.auth.signOut({scope:'global'});
-   if(signedOut.error)throw signedOut.error;
-   status(passwordStatus,'Senha atualizada. Entre novamente com sua nova senha.',false);
+   try{
+    const signedOut=await client.auth.signOut({scope:'global'});
+    if(signedOut.error)status(passwordStatus,'Senha atualizada. Entre novamente com sua nova senha. Não foi possível encerrar as outras sessões automaticamente.',false);
+    else status(passwordStatus,'Senha atualizada. Entre novamente com sua nova senha.',false);
+   }catch(_signOutError){
+    status(passwordStatus,'Senha atualizada. Entre novamente com sua nova senha. Não foi possível encerrar as outras sessões automaticamente.',false);
+   }
    document.getElementById('passwordForm').reset();
    history.replaceState(null,'',location.pathname);
   }catch(_error){
