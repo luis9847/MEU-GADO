@@ -1,0 +1,52 @@
+name: Inspeção sintática isolada do backup
+on:
+  push:
+    branches: ['seguranca/preparar-restauracao-20261230']
+    paths: ['.github/workflows/recovery-static-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Preparar analisador sem acesso a segredos
+        run: |
+          set -euo pipefail
+          dir="$(mktemp -d)"
+          cp scripts/recovery_static_audit.py scripts/restore_preflight.py "$dir/"
+          cat >"$dir/Dockerfile" <<'EOF'
+          FROM python:3.12-bookworm
+          RUN pip install --no-cache-dir --only-binary=:all: pglast==7.24
+          WORKDIR /app
+          COPY recovery_static_audit.py restore_preflight.py ./
+          USER 65534:65534
+          ENTRYPOINT ["python3","-B","/app/recovery_static_audit.py"]
+          EOF
+          docker build -t mg-static-audit:local "$dir"
+          rm -rf "$dir"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 512m --pids-limit 64 mg-static-audit:local --selftest
+      - name: Validar origem e baixar apenas artefato criptografado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_RUN_ID: '52510342520'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID" | python3 scripts/restore_preflight.py verify-run "$BACKUP_RUN_ID"
+          gh run download "$BACKUP_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "supabase-backup-oficial-$BACKUP_RUN_ID" --dir "$RUNNER_TEMP/mg-encrypted-backup"
+          chmod -R a+rX "$RUNNER_TEMP/mg-encrypted-backup"
+      - name: Analisar em container sem rede e sem credenciais de banco
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+        run: |
+          set -euo pipefail
+          docker run --rm --name mg-static-audit --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=600m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 64 --mount "type=bind,source=$RUNNER_TEMP/mg-encrypted-backup,target=/input,readonly" -e BACKUP_ENCRYPTION_PASSWORD mg-static-audit:local /input
+      - name: Descartar anexos temporários
+        if: always()
+        run: |
+          docker rm -f -v mg-static-audit 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/mg-encrypted-backup"
