@@ -50,9 +50,14 @@ SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000006';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000006","role":"authenticated","aal":"aal1"}';
 
 \echo MG_CASE_CLAIM
-DO $$ BEGIN
- IF (public.team_claim_invitations()->>'claimed')::int<>1 OR NOT EXISTS(SELECT 1 FROM public.farms WHERE id=101) OR EXISTS(SELECT 1 FROM public.farms WHERE id=202) THEN RAISE EXCEPTION 'claim'; END IF;
-END $$;
+DO $ DECLARE result jsonb; BEGIN
+ SELECT public.team_claim_invitations() INTO result;
+ IF (result->>'claimed')::int IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'claim RPC'; END IF;
+END $;
+\echo MG_CASE_CLAIM_SCOPE
+DO $ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.farms WHERE id=101) OR EXISTS(SELECT 1 FROM public.farms WHERE id=202) THEN RAISE EXCEPTION 'claim scope'; END IF;
+END $;
 SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000001';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated","aal":"aal1"}';
 
@@ -63,9 +68,14 @@ END $$;
 SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000006';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000006","role":"authenticated","aal":"aal1"}';
 
-DO $$ BEGIN
- IF (public.team_claim_invitations()->>'claimed')::int<>0 OR EXISTS(SELECT 1 FROM public.animals) OR public.farm_archive_access(101) THEN RAISE EXCEPTION 'revocation not effective'; END IF;
-END $$;
+DO $ DECLARE result jsonb; BEGIN
+ SELECT public.team_claim_invitations() INTO result;
+ IF (result->>'claimed')::int IS DISTINCT FROM 0 THEN RAISE EXCEPTION 'revoked re-claim'; END IF;
+END $;
+\echo MG_CASE_REVOKE_SCOPE
+DO $ BEGIN
+ IF EXISTS(SELECT 1 FROM public.animals) OR public.farm_archive_access(101) THEN RAISE EXCEPTION 'revocation not effective'; END IF;
+END $;
 SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000005';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated","aal":"aal1"}';
 
@@ -78,7 +88,8 @@ SET LOCAL request.jwt.claim.sub='00000000-0000-4000-8000-000000000005';
 SET LOCAL request.jwt.claims='{"sub":"00000000-0000-4000-8000-000000000005","role":"authenticated","aal":"aal2"}';
 
 DO $$ BEGIN
- IF NOT (public.admin_set_farm_archived(202,true)->>'changed')::boolean OR NOT (public.admin_set_farm_archived(202,false)->>'changed')::boolean THEN RAISE EXCEPTION 'authorized admin'; END IF;
+ IF NOT (public.admin_set_farm_archived(202,true)->>'changed')::boolean THEN RAISE EXCEPTION 'authorized admin archive'; END IF;
+ IF NOT (public.admin_set_farm_archived(202,false)->>'changed')::boolean THEN RAISE EXCEPTION 'authorized admin restore'; END IF;
 END $$;
 RESET ROLE;
 SET LOCAL request.jwt.claim.sub='';
