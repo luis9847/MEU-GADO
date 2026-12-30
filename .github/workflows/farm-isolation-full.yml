@@ -1,0 +1,59 @@
+name: Meu Gado - isolamento no esquema integral
+on:
+  push:
+    branches: ['seguranca/isolamento-fazendas-20261230']
+    paths: ['security/farm-isolation/full_*.sql','security/farm-isolation/full_block.sh','security/farm-isolation/schema_only.py','security/farm-isolation/proposed_admin.sql']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  schema-fictitious:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0cb47e76e0360d6a11193ded3062cdab90db8e90
+          path: recovery-support
+          persist-credentials: false
+      - name: Preparar ferramentas antes de acessar segredo
+        run: |
+          set -euo pipefail
+          mkdir -p scripts
+          for f in recovery_restore_guard.sh recovery_supabase_services.sh recovery_real_prepare.py recovery_static_audit.py restore_preflight.py; do
+            cp "recovery-support/scripts/$f" "scripts/$f"
+          done
+          dir="$(mktemp -d)"
+          cp scripts/recovery_real_prepare.py scripts/recovery_static_audit.py scripts/restore_preflight.py security/farm-isolation/schema_only.py "$dir/"
+          cat >"$dir/Dockerfile" <<'EOF'
+          FROM python:3.12-bookworm
+          RUN pip install --no-cache-dir --only-binary=:all: pglast==7.24
+          WORKDIR /app
+          COPY recovery_real_prepare.py recovery_static_audit.py restore_preflight.py schema_only.py ./
+          USER 65534:65534
+          ENTRYPOINT ["python3","-B","/app/schema_only.py"]
+          EOF
+          docker build -t mg-real-prep:local "$dir"
+          rm -rf "$dir"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777 --cap-drop ALL --security-opt no-new-privileges --memory 512m --pids-limit 64 --entrypoint python3 mg-real-prep:local -B /app/recovery_real_prepare.py --selftest
+          bash -n security/farm-isolation/full_restore.sh security/farm-isolation/full_block.sh
+      - name: Verificar origem e baixar somente arquivo criptografado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_RUN_ID: '52510342520'
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BACKUP_RUN_ID" | python3 scripts/restore_preflight.py verify-run "$BACKUP_RUN_ID"
+          gh run download "$BACKUP_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "supabase-backup-oficial-$BACKUP_RUN_ID" --dir "$RUNNER_TEMP/mg-encrypted-backup"
+          chmod -R a+rX "$RUNNER_TEMP/mg-encrypted-backup"
+      - name: Restaurar apenas estrutura e testar dados ficticios
+        env:
+          BACKUP_ENCRYPTION_PASSWORD: ${{ secrets.BACKUP_ENCRYPTION_PASSWORD }}
+          MG_SCHEMA_ONLY: 'yes'
+        run: bash security/farm-isolation/full_restore.sh
+      - name: Limpeza do runner
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/mg-encrypted-backup"
