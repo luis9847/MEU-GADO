@@ -1071,7 +1071,7 @@ function mgTestRenderCaptcha(){
 }
 function mgTestForgotPassword(){
  try{sessionStorage.setItem('mg-recovery-email',document.getElementById('mgTestLoginEmail')?.value.trim()||'');}catch(_e){}
- location.href='/?auth=forgot';
+ location.href='/recuperar-senha';
 }
 
 function mgEnsureTestSession(){
