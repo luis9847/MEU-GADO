@@ -1,0 +1,19 @@
+name: Diagnóstico isolado dos serviços Supabase
+on:
+  push:
+    branches: ['seguranca/preparar-restauracao-20261230']
+    paths: ['.github/workflows/recovery-supabase-services.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar sintaxe
+        run: bash -n scripts/recovery_supabase_services.sh
+      - name: Testar serviços sem dados reais
+        run: bash scripts/recovery_supabase_services.sh
