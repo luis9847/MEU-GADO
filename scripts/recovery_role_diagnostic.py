@@ -9,13 +9,25 @@ from recovery_static_audit import sql_text
 ORIGINAL_GATE=guard.gate
 
 ROLES={"anon","authenticated","authenticator","postgres","service_role","supabase_admin","supabase_auth_admin","supabase_storage_admin","supabase_functions_admin","supabase_read_only_user","dashboard_user","pgbouncer","supabase_replication_admin"}
-PARAMS={"statement_timeout","lock_timeout","idle_in_transaction_session_timeout","transaction_timeout","search_path","log_statement","log_min_duration_statement","default_transaction_isolation","default_transaction_read_only","pgrst.db_schemas","pgrst.db_extra_search_path","pgrst.db_max_rows","pgrst.db_aggregates_enabled","pgrst.db_pre_request","pgrst.db_plan_enabled","pgrst.jwt_secret","role","session_replication_role","cron.launch_active_jobs","pg_net.database_name","temp_file_limit","work_mem","timezone","default_transaction_deferrable","pgaudit.log"}
+PARAMS={"session_authorization","default_transaction_read_only","transaction_isolation","transaction_read_only","transaction_deferrable","session_preload_libraries","local_preload_libraries","statement_timeout","lock_timeout","idle_in_transaction_session_timeout","transaction_timeout","search_path","log_statement","log_min_duration_statement","default_transaction_isolation","default_transaction_read_only","pgrst.db_schemas","pgrst.db_extra_search_path","pgrst.db_max_rows","pgrst.db_aggregates_enabled","pgrst.db_pre_request","pgrst.db_plan_enabled","pgrst.jwt_secret","role","session_replication_role","cron.launch_active_jobs","pg_net.database_name","temp_file_limit","work_mem","timezone","default_transaction_deferrable","pgaudit.log"}
 SAFE_TYPES={"AlterRoleSetStmt","AlterRoleStmt","CreateRoleStmt","VariableSetStmt","SelectStmt","CreateExtensionStmt","CreateFunctionStmt","CreateTableAsStmt","GrantStmt","GrantRoleStmt","CommentStmt","CreateSchemaStmt","AlterTableStmt","AlterOwnerStmt","CreateStmt","CreatePolicyStmt","AlterPolicyStmt","IndexStmt","CreateTrigStmt","AlterSeqStmt","CreateSeqStmt","CreatePublicationStmt","AlterPublicationStmt"}
 def classify(n):
+    if isinstance(n,ast.VariableSetStmt):
+        name=n.name if n.name in PARAMS or n.name in guard.SETTINGS else "other-setting"
+        kind=getattr(n.kind,"name","unknown")
+        kind=kind if kind in {"VAR_SET_VALUE","VAR_SET_DEFAULT","VAR_SET_CURRENT","VAR_SET_MULTI","VAR_RESET","VAR_RESET_ALL"} else "other-kind"
+        args=n.args or ()
+        vals=[getattr(getattr(x,"val",None),"sval",None) for x in args]
+        allowed={"replica","origin","local","none","on","off","postgres","supabase_admin","default","UTF8",""}
+        shape=("none" if not args else (vals[0] if len(args)==1 and vals[0] in allowed else "other-value"))
+        return "/"+name+"/"+kind+"/"+shape
     if not isinstance(n,ast.AlterRoleSetStmt): return ""
     role=getattr(n.role,"rolename",None)
     name=getattr(n.setstmt,"name",None)
-    return "/"+(role if role in ROLES else "other-role")+"/"+(name if name in PARAMS else "other-setting")+"/"+("database-specific" if n.database else "global")
+    args=n.setstmt.args or ()
+    val=getattr(args[0],"val",None) if len(args)==1 else None
+    good=(isinstance(val,ast.Integer) and 0<=val.ival<=3600000) or (isinstance(val,ast.String) and bool(re.fullmatch(r"[0-9]{1,7}(?:ms|s|min)?",val.sval)))
+    return "/"+(role if role in ROLES else "other-role")+"/"+(name if name in PARAMS else "other-setting")+"/"+("database-specific" if n.database else "global")+"/"+("bounded-time-literal" if good else "other-shape")
 def audit(text,phase,result):
     for raw in parse_sql(text):
         n=raw.stmt
