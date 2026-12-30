@@ -1,0 +1,30 @@
+name: Diagnóstico de colunas dos serviços oficiais
+on:
+  push:
+    branches: ['seguranca/preparar-restauracao-20261230']
+    paths: ['.github/workflows/recovery-supabase-columns.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Examinar catálogo de instância fictícia
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('scripts/recovery_supabase_services.sh').read_text()
+          marker = '# Compare column names'
+          assert src.count(marker) == 1
+          query = """SELECT coalesce(json_agg(json_build_array(schema_name,table_name,columns) ORDER BY schema_name,table_name),'[]'::json) FROM (SELECT n.nspname AS schema_name,c.relname AS table_name,json_agg(json_build_array(a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,a.attgenerated,a.attidentity) ORDER BY a.attname) AS columns FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped WHERE n.nspname IN ('auth','storage','realtime') AND c.relkind IN ('r','p') GROUP BY n.nspname,c.relname) s;"""
+          block = 'echo "CATALOG_PUBLIC_FIXTURE_START"\nquery "' + query + '"\necho "CATALOG_PUBLIC_FIXTURE_END"\n'
+          src = src.replace(marker, block + marker)
+          Path('/tmp/mg-schema-catalog.sh').write_text(src)
+          PY
+          bash -n /tmp/mg-schema-catalog.sh
+          bash /tmp/mg-schema-catalog.sh
