@@ -133,17 +133,29 @@ jobs:
             exit 1
           fi
 
-          if psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='22222222-2222-4222-8222-222222222222'; SET request.jwt.claims='{"sub":"22222222-2222-4222-8222-222222222222","aal":"aal1"}'; SELECT public.team_list(1)" >/dev/null 2>&1; then
+          run_as() {
+            local user_id="$1"
+            local jwt="$2"
+            local statement="$3"
+            psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 <<SQL
+          SET ROLE authenticated;
+          SET request.jwt.claim.sub = '$user_id';
+          SET request.jwt.claims = '$jwt';
+          $statement
+          SQL
+          }
+
+          if run_as 22222222-2222-4222-8222-222222222222 '{"sub":"22222222-2222-4222-8222-222222222222","aal":"aal1"}' "SELECT public.team_list(1)" >/dev/null 2>&1; then
             echo "AAL1 call to team_list unexpectedly succeeded for an MFA-enrolled user"
             exit 1
           fi
-          psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='22222222-2222-4222-8222-222222222222'; SET request.jwt.claims='{"sub":"22222222-2222-4222-8222-222222222222","aal":"aal2"}'; SELECT public.team_list(1)"
+          run_as 22222222-2222-4222-8222-222222222222 '{"sub":"22222222-2222-4222-8222-222222222222","aal":"aal2"}' "SELECT public.team_list(1)"
 
-          if psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='44444444-4444-4444-8444-444444444444'; SET request.jwt.claims='{"sub":"44444444-4444-4444-8444-444444444444","aal":"aal1"}'; SELECT public.admin_set_farm_archived(1, true)" >/dev/null 2>&1; then
+          if run_as 44444444-4444-4444-8444-444444444444 '{"sub":"44444444-4444-4444-8444-444444444444","aal":"aal1"}' "SELECT public.admin_set_farm_archived(1, true)" >/dev/null 2>&1; then
             echo "AAL1 call to admin_set_farm_archived unexpectedly succeeded"
             exit 1
           fi
-          psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='44444444-4444-4444-8444-444444444444'; SET request.jwt.claims='{"sub":"44444444-4444-4444-8444-444444444444","aal":"aal2"}'; SELECT public.admin_set_farm_archived(1, true)"
+          run_as 44444444-4444-4444-8444-444444444444 '{"sub":"44444444-4444-4444-8444-444444444444","aal":"aal2"}' "SELECT public.admin_set_farm_archived(1, true)"
           echo "PASS: all 12 definer RPCs enforce MFA for enrolled users."
 
       - name: Set up Node.js for offline script syntax check
