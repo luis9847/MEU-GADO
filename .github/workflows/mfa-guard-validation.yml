@@ -8,8 +8,10 @@ on:
       - .github/workflows/mfa-guard-validation.yml
       - app.html
       - supabase/migrations/20261230193000_mfa_guard_farm_data.sql
+      - supabase/migrations/20261231110000_mfa_guard_security_definer_rpcs.sql
       - supabase/tests/mfa_guard_fixture.sql
       - supabase/tests/farm_isolation_fixture.sql
+      - supabase/tests/mfa_definer_rpc_fixture.sql
   workflow_dispatch:
 
 permissions:
@@ -35,6 +37,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mg_mfa_test
       TENANT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mg_tenant_test
+      RPC_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mg_rpc_test
     steps:
       - name: Check out branch
         uses: actions/checkout@v4
@@ -83,6 +86,7 @@ jobs:
       - name: Prepare separate synthetic farm database
         run: |
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE mg_tenant_test"
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "CREATE DATABASE mg_rpc_test"
           psql "$TENANT_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/farm_isolation_fixture.sql
 
       - name: Verify tenant isolation with synthetic farms
@@ -112,6 +116,35 @@ jobs:
             exit 1
           fi
           echo "PASS: synthetic users are limited to their active farm."
+
+      - name: Prepare synthetic RPC database
+        run: |
+          psql "$RPC_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/tests/mfa_definer_rpc_fixture.sql
+          psql "$RPC_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261230193000_mfa_guard_farm_data.sql
+          psql "$RPC_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261231110000_mfa_guard_security_definer_rpcs.sql
+
+      - name: Verify MFA guards on SECURITY DEFINER RPCs
+        shell: bash
+        run: |
+          set -euo pipefail
+          guarded_count="$(psql "$RPC_DATABASE_URL" -X -Atq -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname IN ('admin_set_farm_archived','complete_first_onboarding','complete_onboarding','farm_archive_access','has_farm_role','is_farm_member','permanently_delete_trash_item','team_cancel_invitation','team_claim_invitations','team_invite','team_list','team_update_member') AND pg_get_functiondef(p.oid) LIKE '%mg_user_mfa_aal2_or_no_factor%'")"
+          if [[ "$guarded_count" != "12" ]]; then
+            echo "Expected MFA guards on 12 SECURITY DEFINER RPCs, got $guarded_count"
+            exit 1
+          fi
+
+          if psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='22222222-2222-4222-8222-222222222222'; SET request.jwt.claims='{"sub":"22222222-2222-4222-8222-222222222222","aal":"aal1"}'; SELECT public.team_list(1)" >/dev/null 2>&1; then
+            echo "AAL1 call to team_list unexpectedly succeeded for an MFA-enrolled user"
+            exit 1
+          fi
+          psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='22222222-2222-4222-8222-222222222222'; SET request.jwt.claims='{"sub":"22222222-2222-4222-8222-222222222222","aal":"aal2"}'; SELECT public.team_list(1)"
+
+          if psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='44444444-4444-4444-8444-444444444444'; SET request.jwt.claims='{"sub":"44444444-4444-4444-8444-444444444444","aal":"aal1"}'; SELECT public.admin_set_farm_archived(1, true)" >/dev/null 2>&1; then
+            echo "AAL1 call to admin_set_farm_archived unexpectedly succeeded"
+            exit 1
+          fi
+          psql "$RPC_DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -c "SET ROLE authenticated; SET request.jwt.claim.sub='44444444-4444-4444-8444-444444444444'; SET request.jwt.claims='{"sub":"44444444-4444-4444-8444-444444444444","aal":"aal2"}'; SELECT public.admin_set_farm_archived(1, true)"
+          echo "PASS: all 12 definer RPCs enforce MFA for enrolled users."
 
       - name: Set up Node.js for offline script syntax check
         uses: actions/setup-node@v4
